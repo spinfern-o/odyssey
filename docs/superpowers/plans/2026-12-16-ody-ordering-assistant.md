@@ -22,7 +22,7 @@
 - Every input schema is `.strict()`. Unknown keys → 422 `VALIDATION_FAILED`.
 - A foreign ID and an absent ID return the same 404 `NOT_FOUND`.
 - Error envelope: `{ error: { code, message, details? } }`. The status mapping exists only in `apps/api/src/http/errors.ts`.
-- Lock order in any transaction: `restaurant_settings` row → `opening_hours` → `menu_items` (by id) → `orders` → `proposals`.
+- Lock order in any transaction: `restaurant_settings` row → `opening_hours` → `menu_items` (by id) → `orders`. The one exception is `confirmProposal`, which locks its `proposals` row first and then calls a write. No other path locks proposals, so this can't form a cycle.
 - Tests use the database `ody_test` only. The helper refuses any URL whose database name doesn't end in `_test`.
 - Fixed default test instant: `OPEN_INSTANT = 2026-03-26T12:00:00Z` (Thursday; both seed restaurants are open).
 - Pin exact dependency versions (no `^`).
@@ -368,7 +368,7 @@ else closed
 ### Task 4: Quotes
 
 **Files:**
-- Create: `apps/api/src/domain/quotes.ts`, `apps/api/src/http/routes/quotes.ts`, `apps/api/tests/quotes.test.ts`
+- Create: `apps/api/src/domain/cart.read.ts`, `apps/api/src/domain/quotes.ts`, `apps/api/src/http/routes/quotes.ts`, `apps/api/tests/quotes.test.ts`
 - Modify: `apps/api/src/domain/schemas.ts`, `apps/api/src/app.ts`
 
 **Interfaces:**
@@ -379,7 +379,7 @@ else closed
   - `cartItemSchema = z.object({ menuItemId: z.uuid(), quantity: z.number() }).strict()`. The quantity range is checked by `evaluate`, so diagnosis reuses it.
   - `quoteInputSchema = { customerId: uuid, mode, items: cartItemSchema[] 1..50 }.strict()`
   - `quoteViewSchema = { id, mode, lines:[{menuItemId, name, quantity, unitPriceCents, lineTotalCents}], subtotalCents, feeCents, totalCents, fulfillmentAt, expiresAt }`
-  - `loadCart(tx, ctx, items, opts?: { lock: boolean }): Promise<CartLine[]>` (scoped; foreign IDs → `item: undefined`; `lock` adds `FOR SHARE ORDER BY id`)
+  - `loadCart(tx, ctx, items, opts?: { lock: boolean }): Promise<CartLine[]>`, in `cart.read.ts` so the agent may import it. (scoped; foreign IDs → `item: undefined`; `lock` adds `FOR SHARE ORDER BY id`)
   - `createQuote(db, ctx, clock, input): Promise<QuoteView>`. It throws `DomainError('INELIGIBLE', { reasons })`, or `NOT_FOUND` for a foreign customer. Quote TTL is 15 min.
   - `POST /quotes` → 201.
 
@@ -601,7 +601,7 @@ test('invalid transition rejected at propose time', ...) // completed order canc
     - Catch a `DomainError` whose code is `STALE_VERSION` or `INVALID_TRANSITION`: update the proposal to `conflicted` and return `{status:'conflicted'}`. Rethrow anything else.
     - On success, update to `applied` with `outcome` = the receipt and `resolved_at` = clock.
 
-  The lock order (settings row → … → proposals) is violated here, because the proposal is locked first. Instead, lock the proposal first, then call the write, and document why: no other path locks proposals and then settings in the opposite order. Add a one-line code comment.
+  Lock the proposal row first, then call the write. This is the documented exception in Global Constraints. Add a one-line code comment saying why.
 
 - [ ] **Step 4: Run the tests and watch them pass.**
   Run: `pnpm --filter api test && pnpm contracts`. Expected: all pass.
@@ -622,7 +622,7 @@ test('invalid transition rejected at propose time', ...) // completed order canc
 **Interfaces:**
 - Consumes:
   - from Task 3: `evaluate`, `isOpenAt`;
-  - from Task 4: `loadCart`, which is in `quotes.ts`. That file is a forbidden import, so move `loadCart` to `domain/cart.read.ts` in this task and update its imports.
+  - from Task 4: `loadCart` (`cart.read.ts`).
   - from Task 5: `getOrder`, `listOrders`;
   - from Task 6: `allowedActions`;
   - from Task 7: `proposeSettingsChange`, `proposeOrderAction`, `getProposal`.
