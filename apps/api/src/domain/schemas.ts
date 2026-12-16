@@ -1,6 +1,6 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import { customers, menuItems, openingHours, restaurants, restaurantSettings } from '../db/schema';
+import { customers, menuItems, openingHours, quoteLines, quotes, restaurants, restaurantSettings } from '../db/schema';
 
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
@@ -85,6 +85,24 @@ export const createCustomerSchema = createInsertSchema(customers, {
   .pick({ name: true, phone: true, notes: true })
   .strict();
 
+export const cartItemSchema = z.object({ menuItemId: z.uuid(), quantity: z.number() }).strict();
+
+export const quoteInputSchema = createInsertSchema(quotes)
+  .pick({ customerId: true, mode: true })
+  .extend({ items: z.array(cartItemSchema).min(1).max(50) })
+  .strict();
+
+const isoInstant = () => z.iso.datetime();
+export const quoteViewSchema = createSelectSchema(quotes, { fulfillmentAt: isoInstant, expiresAt: isoInstant })
+  .pick({ id: true, mode: true, subtotalCents: true, feeCents: true, totalCents: true, fulfillmentAt: true, expiresAt: true })
+  .extend({
+    lines: z.array(
+      createSelectSchema(quoteLines)
+        .pick({ menuItemId: true, quantity: true, unitPriceCents: true })
+        .extend({ name: menuItemSchema.shape.name, lineTotalCents: z.number().int() }),
+    ),
+  });
+
 export type Restaurant = z.infer<typeof restaurantSchema>;
 export type DayWindow = z.infer<typeof dayWindowSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
@@ -92,3 +110,6 @@ export type SettingsWritable = z.infer<typeof settingsWritableSchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
 export type Customer = z.infer<typeof customerSchema>;
 export type CreateCustomer = z.infer<typeof createCustomerSchema>;
+export type CartItem = z.infer<typeof cartItemSchema>;
+export type QuoteInput = z.infer<typeof quoteInputSchema>;
+export type QuoteView = z.infer<typeof quoteViewSchema>;

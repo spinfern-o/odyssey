@@ -6,6 +6,7 @@ import type { Clock } from './domain/clock';
 import { DomainError } from './domain/errors';
 import { codeForHttpException, envelope, statusFor } from './http/errors';
 import { registerCatalog } from './http/routes/catalog';
+import { registerQuotes } from './http/routes/quotes';
 import { registerReady } from './http/routes/ready';
 
 export interface AppDeps {
@@ -55,6 +56,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', { type: 'http', scheme: 'bearer' });
   registerReady(app, deps);
   registerCatalog(app, deps);
+  registerQuotes(app, deps);
   return app;
 }
 

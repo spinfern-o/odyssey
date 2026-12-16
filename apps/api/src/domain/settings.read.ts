@@ -1,11 +1,11 @@
 import { asc, eq } from 'drizzle-orm';
-import type { Db } from '../db/client';
+import type { Executor } from '../db/client';
 import { openingHours, restaurantSettings } from '../db/schema';
 import { DomainError } from './errors';
 import type { Settings } from './schemas';
 import type { TenantContext } from './tenant';
 
-export async function getSettings(db: Db, ctx: TenantContext): Promise<Settings> {
+export async function getSettings(db: Executor, ctx: TenantContext): Promise<Settings> {
   const [row] = await db
     .select({
       acceptingOrders: restaurantSettings.acceptingOrders,

@@ -4,6 +4,8 @@ import postgres from 'postgres';
 import * as schema from './schema';
 
 export type Db = PostgresJsDatabase<typeof schema>;
+/** A Db or an open transaction, so reads can run inside either. */
+export type Executor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export function createDb(
   url: string,

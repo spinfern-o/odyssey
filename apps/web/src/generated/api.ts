@@ -10,6 +10,8 @@ import type {
   ErrorEnvelope,
   GetReady200,
   MenuItem,
+  Quote,
+  QuoteInput,
   Restaurant,
   Settings
 } from './model';
@@ -33,6 +35,12 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   }
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export type getReadyResponse200 = {
   data: GetReady200
@@ -306,9 +314,7 @@ export const postCustomers = async (createCustomer: CreateCustomer, options?: Re
   const res = await fetch(getPostCustomersUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createCustomer)
+    ...jsonRequestOptions('POST', createCustomer, options?.headers)
   }
 )
 
@@ -317,4 +323,59 @@ export const postCustomers = async (createCustomer: CreateCustomer, options?: Re
 
   const data: postCustomersResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as postCustomersResponse
+}
+
+
+
+export type postQuotesResponse201 = {
+  data: Quote
+  status: 201
+}
+
+export type postQuotesResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postQuotesResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type postQuotesResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postQuotesResponseSuccess = (postQuotesResponse201) & {
+  headers: Headers;
+};
+export type postQuotesResponseError = (postQuotesResponse401 | postQuotesResponse404 | postQuotesResponse422) & {
+  headers: Headers;
+};
+
+export type postQuotesResponse = (postQuotesResponseSuccess | postQuotesResponseError)
+
+export const getPostQuotesUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/quotes`
+}
+
+export const postQuotes = async (quoteInput: QuoteInput, options?: RequestInit): Promise<postQuotesResponse> => {
+
+  const res = await fetch(getPostQuotesUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', quoteInput, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postQuotesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postQuotesResponse
 }
