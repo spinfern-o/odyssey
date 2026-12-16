@@ -1,0 +1,2 @@
+CREATE DATABASE ody;
+CREATE DATABASE ody_test;

@@ -1,0 +1,28 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "emit-openapi": "tsx scripts/emit-openapi.ts",
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.122",
+    "@hono/zod-openapi": "1.6.4",
+    "ai": "7.1.9",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.3",
+    "postgres": "4.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261214.1",
+    "@types/node": "26.6.12",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.16",
+    "vitest": "5.1.2",
+    "wrangler": "4.175.0"
+  }
+}

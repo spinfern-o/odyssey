@@ -1,0 +1,87 @@
+import eslint from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/.wrangler/**', 'apps/web/src/generated/**', 'apps/api/drizzle/**'] },
+  eslint.configs.recommended,
+  tseslint.configs.strictTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: { allowDefaultProject: ['eslint.config.mjs'] },
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      '@typescript-eslint/no-explicit-any': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
+          message: 'JSON.parse is unchecked. Parse through a Zod schema (apps/api/src/http/json.ts).',
+        },
+      ],
+    },
+  },
+  {
+    files: ['**/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    files: ['apps/api/src/http/json.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    files: ['apps/api/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/web/**', '**/apps/web/**'], message: 'api must never import from web.' }] },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/domain/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['**/web/**', '**/apps/web/**'], message: 'api must never import from web.' },
+            { group: ['hono', 'hono/*', '@hono/*'], message: 'domain must not import hono.' },
+            { group: ['ai', '@ai-sdk/*'], message: 'domain must not import the AI SDK.' },
+            { group: ['**/http/**', '**/agent/**'], message: 'domain must not import http or agent.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/agent/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['**/web/**', '**/apps/web/**'], message: 'api must never import from web.' },
+            {
+              group: ['**/*.write', '**/*.write.*', '**/submit', '**/submit.*', '**/quotes', '**/quotes.*', '**/confirm', '**/confirm.*'],
+              message: 'agent must not import write paths (*.write, submit, quotes, confirm).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/api/src/**', '**/apps/api/**', '../../api/**'], message: 'web consumes only Orval output, never api TypeScript.' }] },
+      ],
+    },
+  },
+);

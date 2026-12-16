@@ -1,0 +1,81 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ody ordering API",
+    "version": "0.1.0"
+  },
+  "components": {
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED",
+                  "NOT_FOUND",
+                  "VALIDATION_FAILED",
+                  "INELIGIBLE",
+                  "QUOTE_EXPIRED",
+                  "QUOTE_CHANGED",
+                  "IDEMPOTENCY_CONFLICT",
+                  "QUOTE_ALREADY_USED",
+                  "STALE_VERSION",
+                  "INVALID_TRANSITION",
+                  "PROPOSAL_EXPIRED",
+                  "PROPOSAL_CONFLICT",
+                  "INTERNAL"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {}
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/ready": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Database reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "database"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

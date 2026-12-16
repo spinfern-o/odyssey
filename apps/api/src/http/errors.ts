@@ -1,0 +1,27 @@
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { DomainErrorCode, ErrorEnvelope } from '../domain/errors';
+
+// The only place that knows HTTP statuses.
+const STATUS: Record<DomainErrorCode, ContentfulStatusCode> = {
+  UNAUTHORIZED: 401,
+  NOT_FOUND: 404,
+  VALIDATION_FAILED: 422,
+  INELIGIBLE: 422,
+  QUOTE_EXPIRED: 410,
+  QUOTE_CHANGED: 409,
+  IDEMPOTENCY_CONFLICT: 409,
+  QUOTE_ALREADY_USED: 409,
+  STALE_VERSION: 409,
+  INVALID_TRANSITION: 409,
+  PROPOSAL_EXPIRED: 410,
+  PROPOSAL_CONFLICT: 409,
+  INTERNAL: 500,
+};
+
+export function statusFor(code: DomainErrorCode): ContentfulStatusCode {
+  return STATUS[code];
+}
+
+export function envelope(code: DomainErrorCode, message: string, details?: unknown): ErrorEnvelope {
+  return { error: { code, message, ...(details !== undefined ? { details } : {}) } };
+}

@@ -1,0 +1,61 @@
+# Engineering note
+
+## Guardrail proof
+
+Throwaway probes were added, `pnpm lint && pnpm typecheck` run (failing), probes deleted, rerun (clean).
+
+Probe files:
+- `apps/api/src/domain/_probe.ts`: `import { Hono } from 'hono'; const x = {} as { a: number }; JSON.parse('1');`
+- `apps/api/src/_probe2.ts`: `import '../../web/src/App';`
+
+Failing run:
+
+```
+$ eslint .
+
+/Users/larrywang/ody technical/apps/api/src/_probe2.ts
+  1:1  error  '../../web/src/App' import is restricted from being used by a pattern. api must never import from web  no-restricted-imports
+
+/Users/larrywang/ody technical/apps/api/src/domain/_probe.ts
+  1:1   error  'hono' import is restricted from being used by a pattern. domain must not import hono  no-restricted-imports
+  1:10  error  'Hono' is defined but never used                                                       @typescript-eslint/no-unused-vars
+  2:7   error  'x' is assigned a value but never used                                                 @typescript-eslint/no-unused-vars
+  2:11  error  Do not use any type assertions                                                         @typescript-eslint/consistent-type-assertions
+  3:1   error  JSON.parse is unchecked. Parse through a Zod schema (apps/api/src/http/json.ts)        no-restricted-syntax
+
+✖ 6 problems (6 errors, 0 warnings)
+
+[ELIFECYCLE] Command failed with exit code 1.
+lint exit 1
+$ pnpm -r typecheck
+apps/web typecheck$ tsc -p tsconfig.json
+apps/api typecheck$ tsc -p tsconfig.json
+apps/web typecheck: Done
+apps/api typecheck: src/_probe2.ts(1,8): error TS6142: Module '../../web/src/App' was resolved to '/Users/larrywang/ody technical/apps/web/src/App.tsx', but '--jsx' is not set.
+apps/api typecheck: Failed
+[ELIFECYCLE] Command failed with exit code 2.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /Users/larrywang/ody technical/apps/api
+
+[ELIFECYCLE] Command failed with exit code 1.
+typecheck exit 1
+```
+
+With a plain `.ts` target in web (`import '../../web/src/api/fetcher';`) typecheck reports
+`TS6059: File ... is not under 'rootDir'` (rootDir in `apps/api/tsconfig.json` keeps the program to api only).
+
+Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 0.
+
+## Agent log
+
+- AI SDK 7.1.9 with `@ai-sdk/anthropic` 4.0.122. `ai/test` exports `MockLanguageModelV4` (and `MockLanguageModelV3`).
+  The Anthropic provider 4.x implements the V4 model spec, so Task 8 should use `MockLanguageModelV4`.
+- `wrangler dev` smoke (`pnpm smoke`) proves the Worker path with `nodejs_compat` and postgres.js.
+
+## Known limitations
+
+- `apps/web/src/api/fetcher.ts` has one `as T` behind an eslint-disable. Orval's mutator contract returns a generic
+  `T` that cannot be produced without an assertion; it is the only one in the repo.
+- Typescript is pinned at 6.0.3 because typescript-eslint 8.76 supports `<6.1.0` (7.x is out of range).
+- `ai` has a pnpm build/skill approval pending (`pnpm approve`); it is intentionally not approved.
