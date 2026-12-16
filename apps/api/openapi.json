@@ -91,17 +91,17 @@
           "pickupMinCents": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 2147483647
+            "maximum": 100000
           },
           "deliveryMinCents": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 2147483647
+            "maximum": 100000
           },
           "deliveryFeeCents": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 2147483647
+            "maximum": 100000
           },
           "autoAccept": {
             "type": "boolean"
@@ -749,17 +749,17 @@
               "pickupMinCents": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 2147483647
+                "maximum": 100000
               },
               "deliveryMinCents": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 2147483647
+                "maximum": 100000
               },
               "deliveryFeeCents": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 2147483647
+                "maximum": 100000
               },
               "autoAccept": {
                 "type": "boolean"
@@ -983,7 +983,7 @@
             }
           },
           "409": {
-            "description": "Stale version (details carry the current state) or invalid transition",
+            "description": "Stale version (details carry the current settings)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1478,7 +1478,7 @@
             }
           },
           "409": {
-            "description": "Stale version (details carry the current state) or invalid transition",
+            "description": "Stale version (details carry the current order) or action not allowed from its status",
             "content": {
               "application/json": {
                 "schema": {
@@ -1560,7 +1560,7 @@
             }
           },
           "409": {
-            "description": "Stale version (details carry the current state) or invalid transition",
+            "description": "Stale version (details carry the current menu item)",
             "content": {
               "application/json": {
                 "schema": {

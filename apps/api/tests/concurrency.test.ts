@@ -1,9 +1,10 @@
-import { count, eq } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../src/app';
-import { menuItems, orderEvents, orders, restaurantSettings } from '../src/db/schema';
+import { menuItems, openingHours, orderEvents, orders, restaurantSettings } from '../src/db/schema';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
+import { patchMenuItem } from '../src/domain/menu.write';
 import { menuItemSchema, quoteViewSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
@@ -53,6 +54,12 @@ test('racing order actions: one wins, one conflicts', async () => {
     const [row] = await db.select({ status: orders.status, version: orders.version }).from(orders).where(eq(orders.id, id));
     expect(winner?.body).toMatchObject({ toStatus: row?.status, version: 2 });
     expect(row?.version).toBe(2);
+    const [event] = await db
+      .select({ fromStatus: orderEvents.fromStatus, toStatus: orderEvents.toStatus })
+      .from(orderEvents)
+      .where(and(eq(orderEvents.orderId, id), eq(orderEvents.fromStatus, 'pending')));
+    expect(event).toEqual({ fromStatus: 'pending', toStatus: row?.status });
+    expect(row?.status).toBe(results[0].status === 200 ? 'accepted' : 'cancelled');
   });
   expect(await eventCount(id)).toBe(before + 1);
 });
@@ -175,4 +182,33 @@ test('menu patch validates price cap, emptiness and tenant', async () => {
   const zero = await patch(id, { expectedVersion: 2, patch: { priceCents: 0 } });
   expect(zero.status).toBe(200);
   expect(await menuRow(id)).toEqual({ priceCents: 0, available: false, version: 3 });
+});
+
+test('racing hours patches: one week wins whole', async () => {
+  const weeks = [
+    [{ weekday: 1, opensMin: 600, closesMin: 1200 }, { weekday: 2, opensMin: 600, closesMin: 1200 }],
+    [{ weekday: 3, opensMin: 700, closesMin: 1300 }, { weekday: 4, opensMin: 700, closesMin: 1300 }, { weekday: 5, opensMin: 700, closesMin: 1300 }],
+  ];
+  await withTwoClients(async (a, b) => {
+    const results = await Promise.all([
+      call(a, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { hours: weeks[0] } }),
+      call(b, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { hours: weeks[1] } }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = weeks[results.findIndex((r) => r.status === 200)];
+    const stored = await db
+      .select({ weekday: openingHours.weekday, opensMin: openingHours.opensMin, closesMin: openingHours.closesMin })
+      .from(openingHours)
+      .where(eq(openingHours.restaurantId, h.restaurantId))
+      .orderBy(asc(openingHours.weekday));
+    expect(stored).toEqual(winner);
+  });
+});
+
+test('domain enforces the menu price cap', async () => {
+  const id = h.items.cola;
+  await expect(
+    patchMenuItem(db, ctx, { menuItemId: id, expectedVersion: 1, patch: { priceCents: 100_001 } }),
+  ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  expect(await menuRow(id)).toEqual({ priceCents: 300, available: true, version: 1 });
 });

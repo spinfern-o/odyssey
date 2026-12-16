@@ -17,17 +17,26 @@ import {
 
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
-const nonNegativeCents = (s: z.ZodInt) => s.min(0);
+// Money inputs are capped so 50 lines x 99 x max price + max fee stays inside int32 totals.
+const MAX_CENTS = 100_000;
+const cappedCents = (s: z.ZodInt) => s.min(0).max(MAX_CENTS);
 // Postgres text cannot hold NUL; reject it as a validation error instead of a 500.
 const noNul = (s: z.ZodString) => s.refine((v) => !v.includes('\u0000'), { error: 'NUL bytes are not allowed' });
 
 function isIanaTimezone(tz: string): boolean {
+  // Intl accepts fixed offsets like +01:00; they ignore DST, so only named zones are allowed.
+  if (/^[+-]/.test(tz)) return false;
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz });
     return true;
   } catch {
     return false;
   }
+}
+
+/** The canonical spelling of a valid zone ('europe/london' -> 'Europe/London'). */
+export function canonicalTimezone(tz: string): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz }).resolvedOptions().timeZone;
 }
 
 export const restaurantSchema = createSelectSchema(restaurants).pick({ id: true, name: true });
@@ -50,9 +59,9 @@ export const hoursSchema = z
 const settingsRow = createSelectSchema(restaurantSettings, {
   timezone: (s) => s.refine(isIanaTimezone, { error: 'Invalid IANA timezone' }),
   prepMinutes: (s) => s.min(0).max(240),
-  pickupMinCents: nonNegativeCents,
-  deliveryMinCents: nonNegativeCents,
-  deliveryFeeCents: nonNegativeCents,
+  pickupMinCents: cappedCents,
+  deliveryMinCents: cappedCents,
+  deliveryFeeCents: cappedCents,
 });
 
 const writableSettingFields = {
@@ -98,8 +107,7 @@ export const menuItemSchema = createSelectSchema(menuItems).pick({
   version: true,
 });
 
-// Capped at 100_000 cents so 50 lines x 99 x max price stays inside the int32 subtotal column.
-export const menuItemPatchSchema = createInsertSchema(menuItems, { priceCents: (s) => s.min(0).max(100_000) })
+export const menuItemPatchSchema = createInsertSchema(menuItems, { priceCents: cappedCents })
   .pick({ priceCents: true, available: true })
   .partial()
   .strict()

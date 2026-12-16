@@ -18,17 +18,17 @@ export interface Settings {
   prepMinutes: number;
   /**
      * @minimum 0
-     * @maximum 2147483647
+     * @maximum 100000
      */
   pickupMinCents: number;
   /**
      * @minimum 0
-     * @maximum 2147483647
+     * @maximum 100000
      */
   deliveryMinCents: number;
   /**
      * @minimum 0
-     * @maximum 2147483647
+     * @maximum 100000
      */
   deliveryFeeCents: number;
   autoAccept: boolean;

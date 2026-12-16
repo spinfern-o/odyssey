@@ -20,10 +20,10 @@ const json = <T extends z.ZodType>(description: string, schema: T) => ({
   content: { 'application/json': { schema } },
 });
 const body = <T extends z.ZodType>(schema: T) => ({ required: true, content: { 'application/json': { schema } } });
-const errors = (notFound: string) => ({
+const errors = (notFound: string, conflict: string) => ({
   401: json('Missing or invalid bearer token', errorEnvelope),
   404: json(notFound, errorEnvelope),
-  409: json('Stale version (details carry the current state) or invalid transition', errorEnvelope),
+  409: json(conflict, errorEnvelope),
   422: json('Validation failed', errorEnvelope),
 });
 const idParam = z.object({ id: z.uuid() }).strict();
@@ -42,7 +42,7 @@ export function registerWrites(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
       request: { params: idParam, body: body(orderActionCommandSchema.openapi('OrderActionCommand')) },
       responses: {
         200: json('Transition applied', orderActionReceiptSchema.openapi('OrderActionReceipt')),
-        ...errors('Order not found'),
+        ...errors('Order not found', 'Stale version (details carry the current order) or action not allowed from its status'),
       },
     }),
     async (c) => {
@@ -66,7 +66,7 @@ export function registerWrites(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
       request: { body: body(settingsPatchCommandSchema.openapi('SettingsPatchCommand')) },
       responses: {
         200: json('Settings updated', settingsReceiptSchema.openapi('SettingsReceipt')),
-        ...errors('Settings not found'),
+        ...errors('Settings not found', 'Stale version (details carry the current settings)'),
       },
     }),
     async (c) => c.json(await patchSettings(deps.db, c.var.tenant, c.req.valid('json')), 200),
@@ -81,7 +81,7 @@ export function registerWrites(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
       request: { params: idParam, body: body(menuItemPatchCommandSchema.openapi('MenuItemPatchCommand')) },
       responses: {
         200: json('Menu item updated', menuItemSchema.openapi('MenuItem')),
-        ...errors('Menu item not found'),
+        ...errors('Menu item not found', 'Stale version (details carry the current menu item)'),
       },
     }),
     async (c) => {

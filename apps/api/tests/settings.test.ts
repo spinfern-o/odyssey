@@ -112,3 +112,61 @@ test('writes compose inside a caller transaction and roll back with it', async (
   expect(await current()).toEqual(before);
   expect(await getOrder(db, ctx, h.orders.pending)).toEqual(pendingBefore);
 });
+
+test('delivery fee is capped so totals cannot overflow int32', async () => {
+  const p = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { deliveryFeeCents: 2 ** 31 - 1 } });
+  expect(p.status).toBe(422);
+  const q = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'delivery', items: [{ menuItemId: h.items.margherita, quantity: 1 }] });
+  expect(q.status).not.toBe(500);
+});
+
+test('minimum order amounts are capped', async () => {
+  const before = await current();
+  const pickup = await patch({ expectedVersion: 1, patch: { pickupMinCents: 100_001 } });
+  const delivery = await patch({ expectedVersion: 1, patch: { deliveryMinCents: 100_001 } });
+  expect([pickup.status, delivery.status]).toEqual([422, 422]);
+  expect(await current()).toEqual(before);
+  expect((await patch({ expectedVersion: 1, patch: { deliveryMinCents: 100_000 } })).status).toBe(200);
+});
+
+test('no-op patch keeps the version and reports nothing changed', async () => {
+  const before = await current();
+  const res = await patch({ expectedVersion: 1, patch: { deliveryFeeCents: before.deliveryFeeCents } });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ version: 1, changed: [] });
+  // Same week in a different order is also no change.
+  const sameWeek = await patch({ expectedVersion: 1, patch: { hours: [...before.hours].reverse(), autoAccept: before.autoAccept } });
+  expect(sameWeek.body).toEqual({ version: 1, changed: [] });
+  expect(await current()).toEqual(before);
+  // Only fields that really change are reported.
+  const mixed = await patch({ expectedVersion: 1, patch: { deliveryFeeCents: before.deliveryFeeCents, deliveryMinCents: 2000 } });
+  expect(mixed.body).toEqual({ version: 2, changed: ['deliveryMinCents'] });
+});
+
+test('stale no-op patch is a conflict', async () => {
+  expect((await patch({ expectedVersion: 1, patch: { deliveryFeeCents: 300 } })).status).toBe(200);
+  const res = await patch({ expectedVersion: 1, patch: { deliveryFeeCents: 300 } });
+  expect(res.status).toBe(409);
+  expect(err(res.body)).toMatchObject({ code: 'STALE_VERSION', details: { currentVersion: 2 } });
+});
+
+test('timezone is stored canonically and fixed offsets are rejected', async () => {
+  const res = await patch({ expectedVersion: 1, patch: { timezone: 'europe/london' } });
+  expect(res.status).toBe(200);
+  expect((await current()).timezone).toBe('Europe/London');
+  const before = await current();
+  const offset = await patch({ expectedVersion: 2, patch: { timezone: '+01:00' } });
+  expect(offset.status).toBe(422);
+  expect(await current()).toEqual(before);
+});
+
+test('domain rejects an invalid merged result and writes nothing', async () => {
+  const before = await current();
+  await expect(
+    patchSettings(db, ctx, { expectedVersion: 1, patch: { hours: [{ weekday: 1, opensMin: 600, closesMin: 600 }] } }),
+  ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  await expect(patchSettings(db, ctx, { expectedVersion: 1, patch: { deliveryFeeCents: 100_001 } })).rejects.toMatchObject({
+    code: 'VALIDATION_FAILED',
+  });
+  expect(await current()).toEqual(before);
+});
