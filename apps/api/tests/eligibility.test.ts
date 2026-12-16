@@ -96,3 +96,25 @@ test('pickup has no fee, delivery adds fee', () => {
 });
 
 test('eligible delivery cart has no reasons', () => { expect(evaluate({ settings: harbor, mode: 'delivery', now, cart: [line('pizza', 2)] })).toEqual([]); });
+
+test('closesMin 1440 is open at 23:59 and closed at 00:00 next day, with no carry', () => {
+  const thu: DayWindow[] = [{ weekday: 4, opensMin: 660, closesMin: 1440 }];
+  expect(isOpenAt(thu, AMS, new Date('2026-03-26T22:59:00Z'))).toBe(true);
+  expect(isOpenAt(thu, AMS, new Date('2026-03-26T23:00:00Z'))).toBe(false);
+});
+
+test('0-1440 window is open at 00:00 and 23:59 local', () => {
+  const all: DayWindow[] = [{ weekday: 4, opensMin: 0, closesMin: 1440 }];
+  expect(isOpenAt(all, AMS, new Date('2026-03-25T23:00:00Z'))).toBe(true);
+  expect(isOpenAt(all, AMS, new Date('2026-03-26T22:59:00Z'))).toBe(true);
+});
+
+test('cart with only an unavailable line gets no BELOW_MINIMUM', () => {
+  const reasons = evaluate({
+    settings: harbor,
+    mode: 'delivery',
+    now,
+    cart: [line('calzone', 1, { priceCents: 900, available: false })],
+  });
+  expect(reasons).toEqual([{ code: 'ITEM_UNAVAILABLE', menuItemId: 'calzone' }]);
+});

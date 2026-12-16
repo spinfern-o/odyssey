@@ -24,7 +24,11 @@ export function localParts(timeZone: string, at: Date): { weekday: number; minut
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   const weekday = WEEKDAYS[get('weekday')];
   if (weekday === undefined) throw new Error(`Unparseable weekday for ${timeZone}`);
-  return { weekday, minute: Number(get('hour')) * 60 + Number(get('minute')) };
+  const hour = Number.parseInt(get('hour'), 10);
+  const min = Number.parseInt(get('minute'), 10);
+  if (!Number.isFinite(hour) || !Number.isFinite(min)) throw new Error(`Unparseable time for ${timeZone}`);
+  // Some ICU builds render midnight as "24" under h23.
+  return { weekday, minute: (hour % 24) * 60 + min };
 }
 
 /** Window start inclusive, end exclusive. A window with closes <= opens carries into the next day. */
