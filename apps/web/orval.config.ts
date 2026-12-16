@@ -7,7 +7,7 @@ export default defineConfig({
       target: 'src/generated/api.ts',
       schemas: 'src/generated/model',
       client: 'fetch',
-      override: { mutator: { path: 'src/api/fetcher.ts', name: 'fetcher' } },
+      baseUrl: { runtime: "(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')" },
     },
   },
 });

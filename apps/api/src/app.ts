@@ -32,7 +32,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
     bodyLimit({
       maxSize: 64 * 1024,
       onError: () => {
-        throw new DomainError('VALIDATION_FAILED', 'Request body too large');
+        throw new DomainError('PAYLOAD_TOO_LARGE', 'Request body too large');
       },
     }),
   );

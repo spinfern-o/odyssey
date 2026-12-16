@@ -5,37 +5,51 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  GetReady200
+  GetReady200,
+  GetReady500
 } from './model';
 
-import { fetcher } from '../api/fetcher';
 export type getReadyResponse200 = {
   data: GetReady200
   status: 200
 }
 
+export type getReadyResponse500 = {
+  data: GetReady500
+  status: 500
+}
+
 export type getReadyResponseSuccess = (getReadyResponse200) & {
   headers: Headers;
 };
-;
+export type getReadyResponseError = (getReadyResponse500) & {
+  headers: Headers;
+};
 
-export type getReadyResponse = (getReadyResponseSuccess)
+export type getReadyResponse = (getReadyResponseSuccess | getReadyResponseError)
 
 export const getGetReadyUrl = () => {
 
 
 
 
-  return `/ready`
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/ready`
 }
 
-export const getReady = async ( options?: Parameters<typeof fetcher>[1]): Promise<getReadyResponse> => {
+export const getReady = async ( options?: RequestInit): Promise<getReadyResponse> => {
 
-  return fetcher<getReadyResponse>(getGetReadyUrl(),
+  const res = await fetch(getGetReadyUrl(),
   {
     ...options,
     method: 'GET'
 
 
   }
-);}
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getReadyResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getReadyResponse
+}

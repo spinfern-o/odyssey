@@ -15,6 +15,7 @@ const STATUS: Record<DomainErrorCode, ContentfulStatusCode> = {
   INVALID_TRANSITION: 409,
   PROPOSAL_EXPIRED: 410,
   PROPOSAL_CONFLICT: 409,
+  PAYLOAD_TOO_LARGE: 413,
   INTERNAL: 500,
 };
 

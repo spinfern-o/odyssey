@@ -27,6 +27,7 @@
                   "INVALID_TRANSITION",
                   "PROPOSAL_EXPIRED",
                   "PROPOSAL_CONFLICT",
+                  "PAYLOAD_TOO_LARGE",
                   "INTERNAL"
                 ]
               },
@@ -68,6 +69,53 @@
                   },
                   "required": [
                     "database"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHORIZED",
+                            "NOT_FOUND",
+                            "VALIDATION_FAILED",
+                            "INELIGIBLE",
+                            "QUOTE_EXPIRED",
+                            "QUOTE_CHANGED",
+                            "IDEMPOTENCY_CONFLICT",
+                            "QUOTE_ALREADY_USED",
+                            "STALE_VERSION",
+                            "INVALID_TRANSITION",
+                            "PROPOSAL_EXPIRED",
+                            "PROPOSAL_CONFLICT",
+                            "PAYLOAD_TOO_LARGE",
+                            "INTERNAL"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
                   ]
                 }
               }

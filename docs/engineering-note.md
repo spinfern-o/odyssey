@@ -13,10 +13,10 @@ Failing run:
 ```
 $ eslint .
 
-/Users/larrywang/ody technical/apps/api/src/_probe2.ts
+apps/api/src/_probe2.ts
   1:1  error  '../../web/src/App' import is restricted from being used by a pattern. api must never import from web  no-restricted-imports
 
-/Users/larrywang/ody technical/apps/api/src/domain/_probe.ts
+apps/api/src/domain/_probe.ts
   1:1   error  'hono' import is restricted from being used by a pattern. domain must not import hono  no-restricted-imports
   1:10  error  'Hono' is defined but never used                                                       @typescript-eslint/no-unused-vars
   2:7   error  'x' is assigned a value but never used                                                 @typescript-eslint/no-unused-vars
@@ -31,12 +31,12 @@ $ pnpm -r typecheck
 apps/web typecheck$ tsc -p tsconfig.json
 apps/api typecheck$ tsc -p tsconfig.json
 apps/web typecheck: Done
-apps/api typecheck: src/_probe2.ts(1,8): error TS6142: Module '../../web/src/App' was resolved to '/Users/larrywang/ody technical/apps/web/src/App.tsx', but '--jsx' is not set.
+apps/api typecheck: src/_probe2.ts(1,8): error TS6142: Module '../../web/src/App' was resolved to 'apps/web/src/App.tsx', but '--jsx' is not set.
 apps/api typecheck: Failed
 [ELIFECYCLE] Command failed with exit code 2.
 Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
 
-  × "pnpm recursive run" failed in /Users/larrywang/ody technical/apps/api
+  × "pnpm recursive run" failed in apps/api
 
 [ELIFECYCLE] Command failed with exit code 1.
 typecheck exit 1
@@ -55,7 +55,7 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 
 ## Known limitations
 
-- `apps/web/src/api/fetcher.ts` has one `as T` behind an eslint-disable. Orval's mutator contract returns a generic
-  `T` that cannot be produced without an assertion; it is the only one in the repo.
+- Orval's generated client (`apps/web/src/generated`) contains its own `as` and `JSON.parse`. It is generated, eslint-ignored but typechecked; no handwritten file has an assertion, and `noInlineConfig` stops disable comments in app source.
 - Typescript is pinned at 6.0.3 because typescript-eslint 8.76 supports `<6.1.0` (7.x is out of range).
+- `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` lists 8 packages (ai, @ai-sdk/*, wrangler, miniflare, @cloudflare/workers-utils) because those releases are newer than pnpm's minimum release age. Remove the list once they age past it.
 - `ai` has a pnpm build/skill approval pending (`pnpm approve`); it is intentionally not approved.

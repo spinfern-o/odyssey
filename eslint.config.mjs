@@ -26,6 +26,11 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/api/src/**', 'apps/api/tests/**', 'apps/api/scripts/**', 'apps/web/src/**'],
+    ignores: ['apps/web/src/generated/**'],
+    linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' },
+  },
+  {
     files: ['**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },
