@@ -29,7 +29,9 @@ export async function submitOrder(
   clock: Clock,
   input: SubmitOrder & { idempotencyKey: string },
 ): Promise<{ order: OrderDetail; replayed: boolean }> {
-  const fingerprint = await sha256Hex(JSON.stringify({ quoteId: input.quoteId }));
+  // UUIDs are case-insensitive; canonicalise so a retry with different casing replays instead of conflicting.
+  const quoteId = input.quoteId.toLowerCase();
+  const fingerprint = await sha256Hex(JSON.stringify({ quoteId }));
   const now = clock();
 
   return db.transaction(async (tx) => {
@@ -56,15 +58,16 @@ export async function submitOrder(
         id: quotes.id,
         customerId: quotes.customerId,
         mode: quotes.mode,
+        feeCents: quotes.feeCents,
         totalCents: quotes.totalCents,
         expiresAt: quotes.expiresAt,
       })
       .from(quotes)
-      .where(and(eq(quotes.restaurantId, ctx.restaurantId), eq(quotes.id, input.quoteId)));
+      .where(and(eq(quotes.restaurantId, ctx.restaurantId), eq(quotes.id, quoteId)));
     if (!quote) throw new DomainError('NOT_FOUND', 'Quote not found');
     if (now.getTime() >= quote.expiresAt.getTime()) throw new DomainError('QUOTE_EXPIRED', 'Quote has expired');
     const items = await tx
-      .select({ menuItemId: quoteLines.menuItemId, quantity: quoteLines.quantity })
+      .select({ menuItemId: quoteLines.menuItemId, quantity: quoteLines.quantity, unitPriceCents: quoteLines.unitPriceCents })
       .from(quoteLines)
       .where(and(eq(quoteLines.restaurantId, ctx.restaurantId), eq(quoteLines.quoteId, quote.id)))
       .orderBy(asc(quoteLines.lineNo));
@@ -87,7 +90,10 @@ export async function submitOrder(
       l.item ? [{ menuItemId: l.menuItemId, itemName: l.item.name, unitPriceCents: l.item.priceCents, quantity: l.quantity }] : [],
     );
     const totals = computeTotals(quote.mode, lines, settings);
-    if (totals.totalCents !== quote.totalCents) {
+    // Deliberately stricter than the spec (total only): any line price or fee change also needs a new
+    // quote, so the stored snapshot always equals what the customer accepted.
+    const linePriceChanged = cart.some((l, i) => l.item?.priceCents !== items[i]?.unitPriceCents); // loadCart keeps input order
+    if (totals.totalCents !== quote.totalCents || totals.feeCents !== quote.feeCents || linePriceChanged) {
       throw new DomainError('QUOTE_CHANGED', 'Prices changed since the quote; request a new quote', totals);
     }
 

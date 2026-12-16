@@ -246,3 +246,49 @@ test('order list is tenant-scoped and filters by status', async () => {
   expect(all.map((o) => o.id).sort()).toEqual(Object.values(h.orders).sort());
   expect((await call(app, h.token, 'GET', '/orders?status=bogus')).status).toBe(422);
 });
+
+test('same key with upper-cased quote id replays', async () => {
+  const quoteId = await quote();
+  expect((await submit(h.token, quoteId, 'key-case-0001')).status).toBe(201);
+  const again = await submit(h.token, quoteId.toUpperCase(), 'key-case-0001');
+  expect(again.status).toBe(200);
+  expect(again.replayed).toBe('true');
+  expect(await ordersForQuote(quoteId)).toBe(1);
+});
+
+test('line price change with equal total requires review', async () => {
+  const res = await call(app, h.token, 'POST', '/quotes', {
+    customerId: h.customers.anna,
+    mode: 'pickup',
+    items: [
+      { menuItemId: h.items.margherita, quantity: 1 },
+      { menuItemId: h.items.pepperoni, quantity: 1 },
+    ],
+  });
+  expect(res.status).toBe(201);
+  const quoteId = quoteViewSchema.parse(res.body).id;
+  await db.update(menuItems).set({ priceCents: 1300 }).where(eq(menuItems.id, h.items.margherita));
+  await db.update(menuItems).set({ priceCents: 1100 }).where(eq(menuItems.id, h.items.pepperoni));
+  const sub = await submit(h.token, quoteId, 'key-swap-00001');
+  expect(sub.status).toBe(409);
+  const err = errorEnvelopeSchema.parse(sub.body).error;
+  expect(err.code).toBe('QUOTE_CHANGED');
+  expect(err.details).toEqual({ subtotalCents: 2400, feeCents: 0, totalCents: 2400 });
+  await expectNothingPersisted();
+});
+
+test('concurrent different keys on one quote make one order', async () => {
+  const quoteId = await quote();
+  const clients = Array.from({ length: 4 }, () => testDb());
+  try {
+    const results = await Promise.all(
+      clients.map((c, i) => submit(h.token, quoteId, `key-race-000${String(i)}`, createApp({ db: c.db, clock: clock.now }))),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    for (const r of results.filter((x) => x.status === 409)) expect(code(r.body)).toBe('QUOTE_ALREADY_USED');
+    expect(await ordersForQuote(quoteId)).toBe(1);
+    expect(await keyTotal()).toBe(baseKeys + 1);
+  } finally {
+    await Promise.all(clients.map((c) => c.close()));
+  }
+});
