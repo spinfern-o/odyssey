@@ -89,7 +89,15 @@ export const cartItemSchema = z.object({ menuItemId: z.uuid(), quantity: z.numbe
 
 export const quoteInputSchema = createInsertSchema(quotes)
   .pick({ customerId: true, mode: true })
-  .extend({ items: z.array(cartItemSchema).min(1).max(50) })
+  .extend({
+    items: z
+      .array(cartItemSchema)
+      .min(1)
+      .max(50)
+      .refine((items) => new Set(items.map((i) => i.menuItemId)).size === items.length, {
+        error: 'Each menuItemId may appear once; combine quantities into one line',
+      }),
+  })
   .strict();
 
 const isoInstant = () => z.iso.datetime();

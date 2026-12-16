@@ -4,6 +4,7 @@ import { createApp } from '../src/app';
 import { quoteLines, quotes, restaurantSettings } from '../src/db/schema';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
+import { loadCart } from '../src/domain/cart.read';
 import { quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 
@@ -47,6 +48,7 @@ test('delivery quote persists server totals', async () => {
     { menuItemId: h.items.margherita, name: 'Margherita', quantity: 2, unitPriceCents: 1100, lineTotalCents: 2200 },
   ]);
   expect(new Date(view.expiresAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + 15 * 60_000);
+  expect(new Date(view.fulfillmentAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + 20 * 60_000);
   const [row] = await db.select().from(quotes).where(eq(quotes.id, view.id));
   expect(row?.totalCents).toBe(2450);
   expect(row?.restaurantId).toBe(h.restaurantId);
@@ -141,4 +143,22 @@ test('extra field rejected', async () => {
   expect(res.status).toBe(422);
   expect(errorEnvelopeSchema.parse(res.body).error.code).toBe('VALIDATION_FAILED');
   expect(await quoteCount()).toBe(baseQuotes);
+});
+
+test('duplicate menu items in one cart rejected', async () => {
+  const res = await call(app, h.token, 'POST', '/quotes', {
+    customerId: h.customers.anna,
+    mode: 'pickup',
+    items: [
+      { menuItemId: h.items.cola, quantity: 99 },
+      { menuItemId: h.items.cola, quantity: 99 },
+    ],
+  });
+  expect(res.status).toBe(422);
+  expect(errorEnvelopeSchema.parse(res.body).error.code).toBe('VALIDATION_FAILED');
+  expect(await quoteCount()).toBe(baseQuotes);
+});
+
+test('loadCart with an empty cart returns empty', async () => {
+  expect(await loadCart(db, { restaurantId: h.restaurantId }, [])).toEqual([]);
 });

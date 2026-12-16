@@ -16,6 +16,7 @@ export async function loadCart(
   items: readonly CartItem[],
   opts: { lock: boolean } = { lock: false },
 ): Promise<LoadedCartLine[]> {
+  if (items.length === 0) return [];
   const ids = [...new Set(items.map((i) => i.menuItemId))];
   const query = tx
     .select({ id: menuItems.id, name: menuItems.name, priceCents: menuItems.priceCents, available: menuItems.available })

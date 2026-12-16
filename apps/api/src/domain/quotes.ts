@@ -19,6 +19,7 @@ export async function createQuote(db: Db, ctx: TenantContext, clock: Clock, inpu
     .where(and(eq(customers.restaurantId, ctx.restaurantId), eq(customers.id, input.customerId)));
   if (!customer) throw new DomainError('NOT_FOUND', 'Customer not found');
 
+  // Deliberately outside the insert transaction: a quote is advisory, and submit re-validates under FOR SHARE.
   const now = clock();
   const settings = await getSettings(db, ctx);
   const cart = await loadCart(db, ctx, input.items);
