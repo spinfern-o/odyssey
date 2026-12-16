@@ -1,0 +1,40 @@
+import type { DayWindow } from './schemas';
+
+const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let f = formatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    formatters.set(timeZone, f);
+  }
+  return f;
+}
+
+/** Local weekday (0 = Sunday) and minute-of-day at an instant in a timezone. */
+export function localParts(timeZone: string, at: Date): { weekday: number; minute: number } {
+  const parts = formatterFor(timeZone).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const weekday = WEEKDAYS[get('weekday')];
+  if (weekday === undefined) throw new Error(`Unparseable weekday for ${timeZone}`);
+  return { weekday, minute: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+
+/** Window start inclusive, end exclusive. A window with closes <= opens carries into the next day. */
+export function isOpenAt(hours: readonly DayWindow[], timeZone: string, at: Date): boolean {
+  const { weekday, minute } = localParts(timeZone, at);
+  const today = hours.find((w) => w.weekday === weekday);
+  const yesterday = hours.find((w) => w.weekday === (weekday + 6) % 7);
+  if (today) {
+    const open = today.closesMin > today.opensMin ? minute >= today.opensMin && minute < today.closesMin : minute >= today.opensMin;
+    if (open) return true;
+  }
+  return Boolean(yesterday && yesterday.closesMin <= yesterday.opensMin && minute < yesterday.closesMin);
+}
