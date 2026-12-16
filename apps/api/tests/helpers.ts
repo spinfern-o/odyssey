@@ -1,5 +1,9 @@
+import { getTableName, is, sql } from 'drizzle-orm';
+import { PgTable } from 'drizzle-orm/pg-core';
 import { createDb } from '../src/db/client';
 import type { Db } from '../src/db/client';
+import * as schema from '../src/db/schema';
+import { seed } from '../src/db/seed';
 import type { Clock } from '../src/domain/clock';
 
 export const OPEN_INSTANT = '2026-03-26T12:00:00Z';
@@ -14,8 +18,23 @@ export function assertTestUrl(url: string): string {
   return url;
 }
 
+export function testUrl(): string {
+  return assertTestUrl(process.env['TEST_DATABASE_URL'] ?? DEFAULT_TEST_URL);
+}
+
 export function testDb(): { db: Db; close: () => Promise<void> } {
-  return createDb(assertTestUrl(process.env['TEST_DATABASE_URL'] ?? DEFAULT_TEST_URL), { max: 2 });
+  return createDb(testUrl(), { max: 2 });
+}
+
+// Every table in db/schema.ts, so a new table is truncated without editing this list.
+const ALL_TABLES = Object.values(schema)
+  .filter((value) => is(value, PgTable))
+  .map((table) => `"${getTableName(table)}"`)
+  .join(', ');
+
+export async function resetDb(db: Db): Promise<void> {
+  await db.execute(sql.raw(`TRUNCATE ${ALL_TABLES} RESTART IDENTITY CASCADE`));
+  await seed(db);
 }
 
 export function fixedClock(iso: string): { now: Clock; set: (iso: string) => void } {

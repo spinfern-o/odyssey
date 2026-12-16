@@ -2,8 +2,9 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
 import type { Db } from './db/client';
 import type { Clock } from './domain/clock';
-import { DomainError, errorEnvelopeSchema } from './domain/errors';
+import { DomainError } from './domain/errors';
 import { envelope, statusFor } from './http/errors';
+import { registerCatalog } from './http/routes/catalog';
 import { registerReady } from './http/routes/ready';
 
 export interface AppDeps {
@@ -45,8 +46,9 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
     return c.json(envelope('INTERNAL', 'Internal server error'), statusFor('INTERNAL'));
   });
 
-  app.openAPIRegistry.register('ErrorEnvelope', errorEnvelopeSchema);
+  app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', { type: 'http', scheme: 'bearer' });
   registerReady(app, deps);
+  registerCatalog(app, deps);
   return app;
 }
 

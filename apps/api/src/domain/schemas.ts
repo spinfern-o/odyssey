@@ -1,0 +1,92 @@
+import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
+import { z } from 'zod';
+import { customers, menuItems, openingHours, restaurants, restaurantSettings } from '../db/schema';
+
+// Public projections and commands, all derived from db/schema.ts. No parallel shapes.
+
+const nonNegativeCents = (s: z.ZodInt) => s.min(0);
+
+function isIanaTimezone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const restaurantSchema = createSelectSchema(restaurants).pick({ id: true, name: true });
+
+/** One opening window. 0 = Sunday. closesMin <= opensMin means it crosses midnight. */
+export const dayWindowSchema = createSelectSchema(openingHours, {
+  weekday: (s) => s.min(0).max(6),
+  opensMin: (s) => s.min(0).max(1439),
+  closesMin: (s) => s.min(1).max(1440),
+})
+  .pick({ weekday: true, opensMin: true, closesMin: true })
+  .strict()
+  .refine((w) => w.opensMin !== w.closesMin, { error: 'opensMin must differ from closesMin', path: ['closesMin'] });
+
+export const hoursSchema = z
+  .array(dayWindowSchema)
+  .max(7)
+  .refine((ws) => new Set(ws.map((w) => w.weekday)).size === ws.length, { error: 'weekday must be unique' });
+
+const settingsRow = createSelectSchema(restaurantSettings, {
+  timezone: (s) => s.refine(isIanaTimezone, { error: 'Invalid IANA timezone' }),
+  prepMinutes: (s) => s.min(0).max(240),
+  pickupMinCents: nonNegativeCents,
+  deliveryMinCents: nonNegativeCents,
+  deliveryFeeCents: nonNegativeCents,
+});
+
+const writableSettingFields = {
+  acceptingOrders: true,
+  pickupEnabled: true,
+  deliveryEnabled: true,
+  timezone: true,
+  prepMinutes: true,
+  pickupMinCents: true,
+  deliveryMinCents: true,
+  deliveryFeeCents: true,
+  autoAccept: true,
+} as const;
+
+/** The ten operator settings (nine columns plus the week of hours), without version. */
+export const settingsWritableSchema = settingsRow
+  .pick(writableSettingFields)
+  .extend({ hours: hoursSchema })
+  .strict();
+
+export const settingsSchema = settingsRow
+  .pick({ ...writableSettingFields, version: true })
+  .extend({ hours: hoursSchema })
+  .strict();
+
+export const menuItemSchema = createSelectSchema(menuItems).pick({
+  id: true,
+  name: true,
+  description: true,
+  priceCents: true,
+  available: true,
+  version: true,
+});
+
+/** Public customer projection. Phone is deliberately absent. */
+export const customerSchema = createSelectSchema(customers).pick({ id: true, name: true, notes: true });
+
+export const createCustomerSchema = createInsertSchema(customers, {
+  name: (s) => s.trim().min(1).max(200),
+  phone: (s) => s.trim().min(1).max(40),
+  notes: (s) => s.max(2000),
+})
+  .pick({ name: true, phone: true, notes: true })
+  .strict();
+
+export type Restaurant = z.infer<typeof restaurantSchema>;
+export type DayWindow = z.infer<typeof dayWindowSchema>;
+export type Settings = z.infer<typeof settingsSchema>;
+export type SettingsWritable = z.infer<typeof settingsWritableSchema>;
+export type MenuItem = z.infer<typeof menuItemSchema>;
+export type Customer = z.infer<typeof customerSchema>;
+export type CreateCustomer = z.infer<typeof createCustomerSchema>;

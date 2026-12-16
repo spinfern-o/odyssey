@@ -5,9 +5,34 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  CreateCustomer,
+  Customer,
+  ErrorEnvelope,
   GetReady200,
-  GetReady500
+  MenuItem,
+  Restaurant,
+  Settings
 } from './model';
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 export type getReadyResponse200 = {
   data: GetReady200
@@ -15,7 +40,7 @@ export type getReadyResponse200 = {
 }
 
 export type getReadyResponse500 = {
-  data: GetReady500
+  data: ErrorEnvelope
   status: 500
 }
 
@@ -52,4 +77,244 @@ export const getReady = async ( options?: RequestInit): Promise<getReadyResponse
 
   const data: getReadyResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getReadyResponse
+}
+
+
+
+export type getRestaurantResponse200 = {
+  data: Restaurant
+  status: 200
+}
+
+export type getRestaurantResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getRestaurantResponseSuccess = (getRestaurantResponse200) & {
+  headers: Headers;
+};
+export type getRestaurantResponseError = (getRestaurantResponse401) & {
+  headers: Headers;
+};
+
+export type getRestaurantResponse = (getRestaurantResponseSuccess | getRestaurantResponseError)
+
+export const getGetRestaurantUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/restaurant`
+}
+
+export const getRestaurant = async ( options?: RequestInit): Promise<getRestaurantResponse> => {
+
+  const res = await fetch(getGetRestaurantUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRestaurantResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRestaurantResponse
+}
+
+
+
+export type getSettingsResponse200 = {
+  data: Settings
+  status: 200
+}
+
+export type getSettingsResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getSettingsResponseSuccess = (getSettingsResponse200) & {
+  headers: Headers;
+};
+export type getSettingsResponseError = (getSettingsResponse401) & {
+  headers: Headers;
+};
+
+export type getSettingsResponse = (getSettingsResponseSuccess | getSettingsResponseError)
+
+export const getGetSettingsUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/settings`
+}
+
+export const getSettings = async ( options?: RequestInit): Promise<getSettingsResponse> => {
+
+  const res = await fetch(getGetSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSettingsResponse
+}
+
+
+
+export type getMenuResponse200 = {
+  data: MenuItem[]
+  status: 200
+}
+
+export type getMenuResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getMenuResponseSuccess = (getMenuResponse200) & {
+  headers: Headers;
+};
+export type getMenuResponseError = (getMenuResponse401) & {
+  headers: Headers;
+};
+
+export type getMenuResponse = (getMenuResponseSuccess | getMenuResponseError)
+
+export const getGetMenuUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/menu`
+}
+
+export const getMenu = async ( options?: RequestInit): Promise<getMenuResponse> => {
+
+  const res = await fetch(getGetMenuUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getMenuResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getMenuResponse
+}
+
+
+
+export type getCustomersResponse200 = {
+  data: Customer[]
+  status: 200
+}
+
+export type getCustomersResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getCustomersResponseSuccess = (getCustomersResponse200) & {
+  headers: Headers;
+};
+export type getCustomersResponseError = (getCustomersResponse401) & {
+  headers: Headers;
+};
+
+export type getCustomersResponse = (getCustomersResponseSuccess | getCustomersResponseError)
+
+export const getGetCustomersUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/customers`
+}
+
+export const getCustomers = async ( options?: RequestInit): Promise<getCustomersResponse> => {
+
+  const res = await fetch(getGetCustomersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getCustomersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCustomersResponse
+}
+
+
+
+export type postCustomersResponse201 = {
+  data: Customer
+  status: 201
+}
+
+export type postCustomersResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postCustomersResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postCustomersResponseSuccess = (postCustomersResponse201) & {
+  headers: Headers;
+};
+export type postCustomersResponseError = (postCustomersResponse401 | postCustomersResponse422) & {
+  headers: Headers;
+};
+
+export type postCustomersResponse = (postCustomersResponseSuccess | postCustomersResponseError)
+
+export const getPostCustomersUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/customers`
+}
+
+export const postCustomers = async (createCustomer: CreateCustomer, options?: RequestInit): Promise<postCustomersResponse> => {
+
+  const res = await fetch(getPostCustomersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createCustomer)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postCustomersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postCustomersResponse
 }

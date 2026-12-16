@@ -6,13 +6,16 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "emit-openapi": "tsx scripts/emit-openapi.ts",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "db:generate": "drizzle-kit generate",
+    "db:setup": "tsx scripts/setup.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.122",
     "@hono/zod-openapi": "1.6.4",
     "ai": "7.1.9",
     "drizzle-orm": "0.45.4",
+    "drizzle-zod": "0.8.3",
     "hono": "5.0.3",
     "postgres": "4.3.0",
     "zod": "4.6.7"

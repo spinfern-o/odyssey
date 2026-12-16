@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r typecheck",
     "contracts": "pnpm --filter api emit-openapi && pnpm --filter web orval && git diff --exit-code -- apps/api/openapi.json apps/web/src/generated && test -z \"$(git status --porcelain apps/web/src/generated apps/api/openapi.json)\"",
     "check": "pnpm typecheck && pnpm lint && pnpm contracts && pnpm test",
-    "smoke": "bash apps/api/scripts/smoke-worker.sh"
+    "smoke": "bash apps/api/scripts/smoke-worker.sh",
+    "db:setup": "pnpm db:up && pnpm --filter api run db:setup"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

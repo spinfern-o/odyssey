@@ -1,4 +1,6 @@
+import '@hono/zod-openapi'; // installs .openapi() on zod schemas before errorEnvelope below
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { errorEnvelopeSchema } from '../domain/errors';
 import type { DomainErrorCode, ErrorEnvelope } from '../domain/errors';
 
 // The only place that knows HTTP statuses.
@@ -26,3 +28,6 @@ export function statusFor(code: DomainErrorCode): ContentfulStatusCode {
 export function envelope(code: DomainErrorCode, message: string, details?: unknown): ErrorEnvelope {
   return { error: { code, message, ...(details !== undefined ? { details } : {}) } };
 }
+
+/** Routes declare errors with this, so OpenAPI has one ErrorEnvelope component and clients one type. */
+export const errorEnvelope = errorEnvelopeSchema.openapi('ErrorEnvelope');

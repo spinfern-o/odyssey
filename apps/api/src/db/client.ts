@@ -9,6 +9,7 @@ export function createDb(
   url: string,
   opts: { max?: number } = {},
 ): { db: Db; close: () => Promise<void> } {
-  const client = postgres(url, { max: opts.max ?? 10 });
+  // Notices (e.g. migrator "already exists, skipping") are informational, not errors.
+  const client = postgres(url, { max: opts.max ?? 10, onnotice: () => undefined });
   return { db: drizzle(client, { schema }), close: () => client.end() };
 }
