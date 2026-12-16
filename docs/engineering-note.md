@@ -42,7 +42,7 @@ Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
 typecheck exit 1
 ```
 
-With a plain `.ts` target in web (`import '../../web/src/api/fetcher';`) typecheck reports
+With a plain `.ts` target in web (`import '../../web/src/api/auth';`) typecheck reports
 `TS6059: File ... is not under 'rootDir'` (rootDir in `apps/api/tsconfig.json` keeps the program to api only).
 
 Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 0.
