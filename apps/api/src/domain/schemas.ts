@@ -1,6 +1,18 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import { customers, menuItems, openingHours, quoteLines, quotes, restaurants, restaurantSettings } from '../db/schema';
+import {
+  customers,
+  idempotencyKeys,
+  menuItems,
+  openingHours,
+  orderEvents,
+  orderLines,
+  orders,
+  quoteLines,
+  quotes,
+  restaurants,
+  restaurantSettings,
+} from '../db/schema';
 
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
@@ -111,6 +123,50 @@ export const quoteViewSchema = createSelectSchema(quotes, { fulfillmentAt: isoIn
     ),
   });
 
+export const submitOrderSchema = createInsertSchema(orders).pick({ quoteId: true }).strict();
+
+export const idempotencyKeySchema = createInsertSchema(idempotencyKeys, { key: (s) => noNul(s.min(8).max(128)) }).shape.key;
+
+const orderRow = createSelectSchema(orders, { fulfillmentAt: isoInstant, createdAt: isoInstant });
+
+export const orderStatusSchema = orderRow.shape.status;
+
+export const orderFilterSchema = z.object({ status: orderStatusSchema.optional() }).strict();
+
+export const orderSummarySchema = orderRow.pick({
+  id: true,
+  status: true,
+  mode: true,
+  customerId: true,
+  version: true,
+  subtotalCents: true,
+  feeCents: true,
+  totalCents: true,
+  fulfillmentAt: true,
+  createdAt: true,
+});
+
+export const orderDetailSchema = orderSummarySchema.extend({
+  lines: z.array(
+    createSelectSchema(orderLines).pick({
+      menuItemId: true,
+      itemName: true,
+      unitPriceCents: true,
+      quantity: true,
+      lineTotalCents: true,
+    }),
+  ),
+  events: z.array(
+    createSelectSchema(orderEvents, { at: isoInstant }).pick({
+      fromStatus: true,
+      toStatus: true,
+      actor: true,
+      proposalId: true,
+      at: true,
+    }),
+  ),
+});
+
 export type Restaurant = z.infer<typeof restaurantSchema>;
 export type DayWindow = z.infer<typeof dayWindowSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
@@ -121,3 +177,7 @@ export type CreateCustomer = z.infer<typeof createCustomerSchema>;
 export type CartItem = z.infer<typeof cartItemSchema>;
 export type QuoteInput = z.infer<typeof quoteInputSchema>;
 export type QuoteView = z.infer<typeof quoteViewSchema>;
+export type SubmitOrder = z.infer<typeof submitOrderSchema>;
+export type OrderFilter = z.infer<typeof orderFilterSchema>;
+export type OrderSummary = z.infer<typeof orderSummarySchema>;
+export type OrderDetail = z.infer<typeof orderDetailSchema>;

@@ -8,12 +8,16 @@ import type {
   CreateCustomer,
   Customer,
   ErrorEnvelope,
+  GetOrdersParams,
   GetReady200,
   MenuItem,
+  OrderDetail,
+  OrderSummary,
   Quote,
   QuoteInput,
   Restaurant,
-  Settings
+  Settings,
+  SubmitOrder
 } from './model';
 
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
@@ -378,4 +382,190 @@ export const postQuotes = async (quoteInput: QuoteInput, options?: RequestInit):
 
   const data: postQuotesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as postQuotesResponse
+}
+
+
+
+export type postOrdersResponse200 = {
+  data: OrderDetail
+  status: 200
+}
+
+export type postOrdersResponse201 = {
+  data: OrderDetail
+  status: 201
+}
+
+export type postOrdersResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postOrdersResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type postOrdersResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
+export type postOrdersResponse410 = {
+  data: ErrorEnvelope
+  status: 410
+}
+
+export type postOrdersResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postOrdersResponseSuccess = (postOrdersResponse200 | postOrdersResponse201) & {
+  headers: Headers;
+};
+export type postOrdersResponseError = (postOrdersResponse401 | postOrdersResponse404 | postOrdersResponse409 | postOrdersResponse410 | postOrdersResponse422) & {
+  headers: Headers;
+};
+
+export type postOrdersResponse = (postOrdersResponseSuccess | postOrdersResponseError)
+
+export const getPostOrdersUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders`
+}
+
+export const postOrders = async (submitOrder: SubmitOrder, options?: RequestInit): Promise<postOrdersResponse> => {
+
+  const res = await fetch(getPostOrdersUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', submitOrder, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postOrdersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postOrdersResponse
+}
+
+
+
+export type getOrdersResponse200 = {
+  data: OrderSummary[]
+  status: 200
+}
+
+export type getOrdersResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getOrdersResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type getOrdersResponseSuccess = (getOrdersResponse200) & {
+  headers: Headers;
+};
+export type getOrdersResponseError = (getOrdersResponse401 | getOrdersResponse422) & {
+  headers: Headers;
+};
+
+export type getOrdersResponse = (getOrdersResponseSuccess | getOrdersResponseError)
+
+export const getGetOrdersUrl = (params?: GetOrdersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders?${stringifiedParams}` : `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders`
+}
+
+export const getOrders = async (params?: GetOrdersParams, options?: RequestInit): Promise<getOrdersResponse> => {
+
+  const res = await fetch(getGetOrdersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOrdersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOrdersResponse
+}
+
+
+
+export type getOrdersIdResponse200 = {
+  data: OrderDetail
+  status: 200
+}
+
+export type getOrdersIdResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getOrdersIdResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type getOrdersIdResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type getOrdersIdResponseSuccess = (getOrdersIdResponse200) & {
+  headers: Headers;
+};
+export type getOrdersIdResponseError = (getOrdersIdResponse401 | getOrdersIdResponse404 | getOrdersIdResponse422) & {
+  headers: Headers;
+};
+
+export type getOrdersIdResponse = (getOrdersIdResponseSuccess | getOrdersIdResponseError)
+
+export const getGetOrdersIdUrl = (id: string,) => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders/${id}`
+}
+
+export const getOrdersId = async (id: string, options?: RequestInit): Promise<getOrdersIdResponse> => {
+
+  const res = await fetch(getGetOrdersIdUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getOrdersIdResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getOrdersIdResponse
 }

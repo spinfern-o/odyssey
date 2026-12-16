@@ -6,6 +6,7 @@ import type { Clock } from './domain/clock';
 import { DomainError } from './domain/errors';
 import { codeForHttpException, envelope, statusFor } from './http/errors';
 import { registerCatalog } from './http/routes/catalog';
+import { registerOrders } from './http/routes/orders';
 import { registerQuotes } from './http/routes/quotes';
 import { registerReady } from './http/routes/ready';
 
@@ -57,6 +58,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerReady(app, deps);
   registerCatalog(app, deps);
   registerQuotes(app, deps);
+  registerOrders(app, deps);
   return app;
 }
 
