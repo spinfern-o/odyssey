@@ -56,6 +56,7 @@ pnpm-workspace
 │  ├─ src/db/client.ts       creates a Drizzle instance from a connection string
 │  ├─ src/domain/            use cases + pure rules; no Hono, no AI SDK imports
 │  │   ├─ errors.ts          DomainError + code union + public envelope schema
+│  │   ├─ schemas.ts         Zod projections and strict commands derived from db/schema
 │  │   ├─ clock.ts           Clock type
 │  │   ├─ hours.ts           pure opening-hours check
 │  │   ├─ eligibility.ts     pure evaluate() → reason codes
@@ -88,7 +89,8 @@ pnpm-workspace
 ```
 db/schema.ts (Drizzle)
   → drizzle-zod createSelectSchema / createInsertSchema
-  → http/schemas.ts: .pick({...}).strict() for public projections and commands
+  → domain/schemas.ts: .pick({...}).strict() for public projections and commands
+    (in domain so use cases and agent tools can import them; http only adds OpenAPI names)
   → @hono/zod-openapi createRoute (one object = validator + handler types + spec)
   → scripts/emit-openapi → openapi.json
   → Orval (fetch client + types) → apps/web/src/generated
