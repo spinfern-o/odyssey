@@ -6,6 +6,7 @@ import {
   menuItems,
   openingHours,
   orderEvents,
+  orderAction,
   orderLines,
   orders,
   quoteLines,
@@ -77,6 +78,17 @@ export const settingsSchema = settingsRow
   .extend({ hours: hoursSchema })
   .strict();
 
+/** A strict, non-empty partial of the writable settings. hours, when present, replaces the whole week. */
+export const settingsPatchSchema = settingsWritableSchema
+  .partial()
+  .strict()
+  .refine((p) => Object.values(p).some((v) => v !== undefined), { error: 'patch must change at least one setting' });
+
+export const settingsReceiptSchema = z.object({
+  version: settingsRow.shape.version,
+  changed: z.array(settingsWritableSchema.keyof()),
+});
+
 export const menuItemSchema = createSelectSchema(menuItems).pick({
   id: true,
   name: true,
@@ -85,6 +97,13 @@ export const menuItemSchema = createSelectSchema(menuItems).pick({
   available: true,
   version: true,
 });
+
+// Capped at 100_000 cents so 50 lines x 99 x max price stays inside the int32 subtotal column.
+export const menuItemPatchSchema = createInsertSchema(menuItems, { priceCents: (s) => s.min(0).max(100_000) })
+  .pick({ priceCents: true, available: true })
+  .partial()
+  .strict()
+  .refine((p) => p.priceCents !== undefined || p.available !== undefined, { error: 'patch must change at least one field' });
 
 /** Public customer projection. Phone is deliberately absent. */
 export const customerSchema = createSelectSchema(customers).pick({ id: true, name: true, notes: true });
@@ -131,6 +150,23 @@ const orderRow = createSelectSchema(orders, { fulfillmentAt: isoInstant, created
 
 export const orderStatusSchema = orderRow.shape.status;
 
+export const orderActionSchema = createSelectSchema(orderAction);
+
+/** The version the client last saw; a write succeeds only if it is still current. */
+const expectedVersionSchema = orderRow.shape.version.min(1);
+
+export const orderActionCommandSchema = z.object({ action: orderActionSchema, expectedVersion: expectedVersionSchema }).strict();
+export const settingsPatchCommandSchema = z.object({ expectedVersion: expectedVersionSchema, patch: settingsPatchSchema }).strict();
+export const menuItemPatchCommandSchema = z.object({ expectedVersion: expectedVersionSchema, patch: menuItemPatchSchema }).strict();
+
+export const orderActionReceiptSchema = z.object({
+  orderId: orderRow.shape.id,
+  fromStatus: orderStatusSchema,
+  toStatus: orderStatusSchema,
+  version: orderRow.shape.version,
+  eventId: createSelectSchema(orderEvents).shape.id,
+});
+
 export const orderFilterSchema = z.object({ status: orderStatusSchema.optional() }).strict();
 
 export const orderSummarySchema = orderRow.pick({
@@ -171,7 +207,10 @@ export type Restaurant = z.infer<typeof restaurantSchema>;
 export type DayWindow = z.infer<typeof dayWindowSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type SettingsWritable = z.infer<typeof settingsWritableSchema>;
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+export type SettingsReceipt = z.infer<typeof settingsReceiptSchema>;
 export type MenuItem = z.infer<typeof menuItemSchema>;
+export type MenuItemPatch = z.infer<typeof menuItemPatchSchema>;
 export type Customer = z.infer<typeof customerSchema>;
 export type CreateCustomer = z.infer<typeof createCustomerSchema>;
 export type CartItem = z.infer<typeof cartItemSchema>;
@@ -181,3 +220,4 @@ export type SubmitOrder = z.infer<typeof submitOrderSchema>;
 export type OrderFilter = z.infer<typeof orderFilterSchema>;
 export type OrderSummary = z.infer<typeof orderSummarySchema>;
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
+export type OrderActionReceipt = z.infer<typeof orderActionReceiptSchema>;

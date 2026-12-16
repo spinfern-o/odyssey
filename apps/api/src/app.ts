@@ -9,6 +9,7 @@ import { registerCatalog } from './http/routes/catalog';
 import { registerOrders } from './http/routes/orders';
 import { registerQuotes } from './http/routes/quotes';
 import { registerReady } from './http/routes/ready';
+import { registerWrites } from './http/routes/writes';
 
 export interface AppDeps {
   db: Db;
@@ -59,6 +60,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerCatalog(app, deps);
   registerQuotes(app, deps);
   registerOrders(app, deps);
+  registerWrites(app, deps);
   return app;
 }
 

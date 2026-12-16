@@ -11,12 +11,17 @@ import type {
   GetOrdersParams,
   GetReady200,
   MenuItem,
+  MenuItemPatchCommand,
+  OrderActionCommand,
+  OrderActionReceipt,
   OrderDetail,
   OrderSummary,
   Quote,
   QuoteInput,
   Restaurant,
   Settings,
+  SettingsPatchCommand,
+  SettingsReceipt,
   SubmitOrder
 } from './model';
 
@@ -183,6 +188,66 @@ export const getSettings = async ( options?: RequestInit): Promise<getSettingsRe
 
   const data: getSettingsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getSettingsResponse
+}
+
+
+
+export type patchSettingsResponse200 = {
+  data: SettingsReceipt
+  status: 200
+}
+
+export type patchSettingsResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type patchSettingsResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type patchSettingsResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
+export type patchSettingsResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type patchSettingsResponseSuccess = (patchSettingsResponse200) & {
+  headers: Headers;
+};
+export type patchSettingsResponseError = (patchSettingsResponse401 | patchSettingsResponse404 | patchSettingsResponse409 | patchSettingsResponse422) & {
+  headers: Headers;
+};
+
+export type patchSettingsResponse = (patchSettingsResponseSuccess | patchSettingsResponseError)
+
+export const getPatchSettingsUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/settings`
+}
+
+export const patchSettings = async (settingsPatchCommand: SettingsPatchCommand, options?: RequestInit): Promise<patchSettingsResponse> => {
+
+  const res = await fetch(getPatchSettingsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', settingsPatchCommand, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: patchSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as patchSettingsResponse
 }
 
 
@@ -568,4 +633,126 @@ export const getOrdersId = async (id: string, options?: RequestInit): Promise<ge
 
   const data: getOrdersIdResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getOrdersIdResponse
+}
+
+
+
+export type postOrdersIdActionsResponse200 = {
+  data: OrderActionReceipt
+  status: 200
+}
+
+export type postOrdersIdActionsResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postOrdersIdActionsResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type postOrdersIdActionsResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
+export type postOrdersIdActionsResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postOrdersIdActionsResponseSuccess = (postOrdersIdActionsResponse200) & {
+  headers: Headers;
+};
+export type postOrdersIdActionsResponseError = (postOrdersIdActionsResponse401 | postOrdersIdActionsResponse404 | postOrdersIdActionsResponse409 | postOrdersIdActionsResponse422) & {
+  headers: Headers;
+};
+
+export type postOrdersIdActionsResponse = (postOrdersIdActionsResponseSuccess | postOrdersIdActionsResponseError)
+
+export const getPostOrdersIdActionsUrl = (id: string,) => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders/${id}/actions`
+}
+
+export const postOrdersIdActions = async (id: string,
+    orderActionCommand: OrderActionCommand, options?: RequestInit): Promise<postOrdersIdActionsResponse> => {
+
+  const res = await fetch(getPostOrdersIdActionsUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', orderActionCommand, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postOrdersIdActionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postOrdersIdActionsResponse
+}
+
+
+
+export type patchMenuItemsIdResponse200 = {
+  data: MenuItem
+  status: 200
+}
+
+export type patchMenuItemsIdResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type patchMenuItemsIdResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type patchMenuItemsIdResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
+export type patchMenuItemsIdResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type patchMenuItemsIdResponseSuccess = (patchMenuItemsIdResponse200) & {
+  headers: Headers;
+};
+export type patchMenuItemsIdResponseError = (patchMenuItemsIdResponse401 | patchMenuItemsIdResponse404 | patchMenuItemsIdResponse409 | patchMenuItemsIdResponse422) & {
+  headers: Headers;
+};
+
+export type patchMenuItemsIdResponse = (patchMenuItemsIdResponseSuccess | patchMenuItemsIdResponseError)
+
+export const getPatchMenuItemsIdUrl = (id: string,) => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/menu-items/${id}`
+}
+
+export const patchMenuItemsId = async (id: string,
+    menuItemPatchCommand: MenuItemPatchCommand, options?: RequestInit): Promise<patchMenuItemsIdResponse> => {
+
+  const res = await fetch(getPatchMenuItemsIdUrl(id),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', menuItemPatchCommand, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: patchMenuItemsIdResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as patchMenuItemsIdResponse
 }

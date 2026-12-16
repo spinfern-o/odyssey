@@ -6,7 +6,7 @@ import type { CreateCustomer, Customer, MenuItem, Restaurant } from './schemas';
 import type { TenantContext } from './tenant';
 
 // Column maps match the public projections in schemas.ts; customers never select phone.
-const menuItemColumns = {
+export const menuItemColumns = {
   id: menuItems.id,
   name: menuItems.name,
   description: menuItems.description,
