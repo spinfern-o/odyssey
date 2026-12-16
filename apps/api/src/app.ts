@@ -7,6 +7,7 @@ import { DomainError } from './domain/errors';
 import { codeForHttpException, envelope, statusFor } from './http/errors';
 import { registerCatalog } from './http/routes/catalog';
 import { registerOrders } from './http/routes/orders';
+import { registerProposals } from './http/routes/proposals';
 import { registerQuotes } from './http/routes/quotes';
 import { registerReady } from './http/routes/ready';
 import { registerWrites } from './http/routes/writes';
@@ -61,6 +62,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerQuotes(app, deps);
   registerOrders(app, deps);
   registerWrites(app, deps);
+  registerProposals(app, deps);
   return app;
 }
 

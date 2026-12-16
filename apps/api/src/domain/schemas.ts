@@ -9,6 +9,7 @@ import {
   orderAction,
   orderLines,
   orders,
+  proposals,
   quoteLines,
   quotes,
   restaurants,
@@ -175,6 +176,55 @@ export const orderActionReceiptSchema = z.object({
   eventId: createSelectSchema(orderEvents).shape.id,
 });
 
+export const settingsFieldSchema = settingsWritableSchema.keyof();
+
+const proposalRow = createSelectSchema(proposals, { expiresAt: isoInstant });
+export const proposalKindSchema = proposalRow.shape.kind;
+export const proposalStatusSchema = proposalRow.shape.status;
+
+const orderActionProposal = z
+  .object({
+    kind: proposalKindSchema.extract(['order_action']),
+    orderId: orderRow.shape.id,
+    action: orderActionSchema,
+    fromStatus: orderStatusSchema,
+    toStatus: orderStatusSchema,
+  })
+  .strict();
+
+/** What a proposal stores: the exact normalized change plus what the preview needs, so it never reads live data. */
+export const proposalPayloadSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: proposalKindSchema.extract(['settings_patch']),
+      patch: settingsPatchSchema,
+      // The current value of each changed field at propose time.
+      before: settingsWritableSchema.partial().strict(),
+    })
+    .strict(),
+  orderActionProposal,
+]);
+
+/** What the assistant may propose for an order. The version is read server-side, never supplied. */
+export const proposeOrderActionSchema = z.object({ orderId: orderRow.shape.id, action: orderActionSchema }).strict();
+
+const settingValueSchema = z.union([z.boolean(), z.number().int(), z.string(), z.array(dayWindowSchema)]);
+
+export const proposalPreviewSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: proposalKindSchema.extract(['settings_patch']),
+    changes: z.array(z.object({ field: settingsFieldSchema, before: settingValueSchema, after: settingValueSchema, display: z.string() })),
+  }),
+  orderActionProposal,
+]);
+
+export const proposalViewSchema = proposalRow
+  .pick({ id: true, kind: true, status: true, expiresAt: true })
+  .extend({ preview: proposalPreviewSchema });
+
+/** A proposal's stored outcome is the receipt of the write it applied. */
+export const proposalReceiptSchema = z.union([settingsReceiptSchema, orderActionReceiptSchema]);
+
 export const orderFilterSchema = z.object({ status: orderStatusSchema.optional() }).strict();
 
 export const orderSummarySchema = orderRow.pick({
@@ -229,3 +279,9 @@ export type OrderFilter = z.infer<typeof orderFilterSchema>;
 export type OrderSummary = z.infer<typeof orderSummarySchema>;
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 export type OrderActionReceipt = z.infer<typeof orderActionReceiptSchema>;
+export type SettingsField = z.infer<typeof settingsFieldSchema>;
+export type ProposeOrderAction = z.infer<typeof proposeOrderActionSchema>;
+export type ProposalPayload = z.infer<typeof proposalPayloadSchema>;
+export type ProposalPreview = z.infer<typeof proposalPreviewSchema>;
+export type ProposalView = z.infer<typeof proposalViewSchema>;
+export type ProposalReceipt = z.infer<typeof proposalReceiptSchema>;

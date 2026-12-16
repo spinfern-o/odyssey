@@ -16,6 +16,8 @@ import type {
   OrderActionReceipt,
   OrderDetail,
   OrderSummary,
+  ProposalConfirmation,
+  ProposalView,
   Quote,
   QuoteInput,
   Restaurant,
@@ -755,4 +757,128 @@ export const patchMenuItemsId = async (id: string,
 
   const data: patchMenuItemsIdResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as patchMenuItemsIdResponse
+}
+
+
+
+export type getProposalsIdResponse200 = {
+  data: ProposalView
+  status: 200
+}
+
+export type getProposalsIdResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type getProposalsIdResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type getProposalsIdResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type getProposalsIdResponseSuccess = (getProposalsIdResponse200) & {
+  headers: Headers;
+};
+export type getProposalsIdResponseError = (getProposalsIdResponse401 | getProposalsIdResponse404 | getProposalsIdResponse422) & {
+  headers: Headers;
+};
+
+export type getProposalsIdResponse = (getProposalsIdResponseSuccess | getProposalsIdResponseError)
+
+export const getGetProposalsIdUrl = (id: string,) => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/proposals/${id}`
+}
+
+export const getProposalsId = async (id: string, options?: RequestInit): Promise<getProposalsIdResponse> => {
+
+  const res = await fetch(getGetProposalsIdUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getProposalsIdResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getProposalsIdResponse
+}
+
+
+
+export type postProposalsIdConfirmResponse200 = {
+  data: ProposalConfirmation
+  status: 200
+}
+
+export type postProposalsIdConfirmResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postProposalsIdConfirmResponse404 = {
+  data: ErrorEnvelope
+  status: 404
+}
+
+export type postProposalsIdConfirmResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
+export type postProposalsIdConfirmResponse410 = {
+  data: ErrorEnvelope
+  status: 410
+}
+
+export type postProposalsIdConfirmResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postProposalsIdConfirmResponseSuccess = (postProposalsIdConfirmResponse200) & {
+  headers: Headers;
+};
+export type postProposalsIdConfirmResponseError = (postProposalsIdConfirmResponse401 | postProposalsIdConfirmResponse404 | postProposalsIdConfirmResponse409 | postProposalsIdConfirmResponse410 | postProposalsIdConfirmResponse422) & {
+  headers: Headers;
+};
+
+export type postProposalsIdConfirmResponse = (postProposalsIdConfirmResponseSuccess | postProposalsIdConfirmResponseError)
+
+export const getPostProposalsIdConfirmUrl = (id: string,) => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/proposals/${id}/confirm`
+}
+
+export const postProposalsIdConfirm = async (id: string, options?: RequestInit): Promise<postProposalsIdConfirmResponse> => {
+
+  const res = await fetch(getPostProposalsIdConfirmUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postProposalsIdConfirmResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postProposalsIdConfirmResponse
 }
