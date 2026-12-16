@@ -1,4 +1,4 @@
-import { sha256Hex } from '../domain/tenant';
+import { sha256Hex } from '../lib/hash';
 import type { Db } from './client';
 import {
   apiTokens,

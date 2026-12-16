@@ -1,9 +1,10 @@
-import { OpenAPIHono } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db/client';
 import type { Clock } from './domain/clock';
 import { DomainError } from './domain/errors';
-import { envelope, statusFor } from './http/errors';
+import { codeForHttpException, envelope, statusFor } from './http/errors';
 import { registerCatalog } from './http/routes/catalog';
 import { registerReady } from './http/routes/ready';
 
@@ -42,7 +43,12 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
     if (err instanceof DomainError) {
       return c.json(envelope(err.code, err.message, err.details), statusFor(err.code));
     }
-    console.error('unhandled error', err);
+    if (err instanceof HTTPException) {
+      const code = codeForHttpException(err.status);
+      if (code !== 'INTERNAL') return c.json(envelope(code, 'Request could not be read'), statusFor(code));
+    }
+    // Log only the error class and SQLSTATE: messages and query params can carry PII.
+    console.error('unhandled error', err.name, pgCode(err.cause) ?? pgCode(err) ?? '');
     return c.json(envelope('INTERNAL', 'Internal server error'), statusFor('INTERNAL'));
   });
 
@@ -50,6 +56,12 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerReady(app, deps);
   registerCatalog(app, deps);
   return app;
+}
+
+const pgCodeSchema = z.object({ code: z.string() });
+function pgCode(value: unknown): string | undefined {
+  const parsed = pgCodeSchema.safeParse(value);
+  return parsed.success ? parsed.data.code : undefined;
 }
 
 export function buildOpenApiDocument(app: OpenAPIHono<AppEnv>) {

@@ -8,7 +8,8 @@ export interface TenantEnv {
   Variables: { tenant: TenantContext };
 }
 
-const BEARER = /^Bearer ([\x21-\x7e]{1,512})$/;
+// Auth scheme names are case-insensitive (RFC 7235).
+const BEARER = /^Bearer ([\x21-\x7e]{1,512})$/i;
 
 /** Missing, malformed and unknown tokens all get the same 401, so none is distinguishable. */
 export function requireTenant(db: Db) {

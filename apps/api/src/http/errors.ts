@@ -25,6 +25,12 @@ export function statusFor(code: DomainErrorCode): ContentfulStatusCode {
   return STATUS[code];
 }
 
+/** Hono HTTPExceptions (malformed JSON, wrong content type) are client errors, never INTERNAL. */
+export function codeForHttpException(status: number): DomainErrorCode {
+  if (status === 413) return 'PAYLOAD_TOO_LARGE';
+  return status >= 400 && status < 500 ? 'VALIDATION_FAILED' : 'INTERNAL';
+}
+
 export function envelope(code: DomainErrorCode, message: string, details?: unknown): ErrorEnvelope {
   return { error: { code, message, ...(details !== undefined ? { details } : {}) } };
 }

@@ -141,6 +141,8 @@ export const quotes = pgTable(
   },
   (t) => [
     unique('quotes_restaurant_id_id').on(t.restaurantId, t.id),
+    // Lets orders pin (quote, customer) together, so an order's customer is its quote's customer.
+    unique('quotes_restaurant_id_id_customer_id').on(t.restaurantId, t.id, t.customerId),
     foreignKey({
       name: 'quotes_customer_fk',
       columns: [t.restaurantId, t.customerId],
@@ -199,9 +201,9 @@ export const orders = pgTable(
     unique('orders_restaurant_id_id').on(t.restaurantId, t.id),
     unique('orders_restaurant_id_quote_id').on(t.restaurantId, t.quoteId),
     foreignKey({
-      name: 'orders_quote_fk',
-      columns: [t.restaurantId, t.quoteId],
-      foreignColumns: [quotes.restaurantId, quotes.id],
+      name: 'orders_quote_customer_fk',
+      columns: [t.restaurantId, t.quoteId, t.customerId],
+      foreignColumns: [quotes.restaurantId, quotes.id, quotes.customerId],
     }),
     foreignKey({
       name: 'orders_customer_fk',

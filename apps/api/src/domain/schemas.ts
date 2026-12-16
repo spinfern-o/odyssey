@@ -5,6 +5,8 @@ import { customers, menuItems, openingHours, restaurants, restaurantSettings } f
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
 const nonNegativeCents = (s: z.ZodInt) => s.min(0);
+// Postgres text cannot hold NUL; reject it as a validation error instead of a 500.
+const noNul = (s: z.ZodString) => s.refine((v) => !v.includes('\u0000'), { error: 'NUL bytes are not allowed' });
 
 function isIanaTimezone(tz: string): boolean {
   try {
@@ -76,9 +78,9 @@ export const menuItemSchema = createSelectSchema(menuItems).pick({
 export const customerSchema = createSelectSchema(customers).pick({ id: true, name: true, notes: true });
 
 export const createCustomerSchema = createInsertSchema(customers, {
-  name: (s) => s.trim().min(1).max(200),
-  phone: (s) => s.trim().min(1).max(40),
-  notes: (s) => s.max(2000),
+  name: (s) => noNul(s.trim().min(1).max(200)),
+  phone: (s) => noNul(s.trim().min(1).max(40)),
+  notes: (s) => noNul(s.max(2000)),
 })
   .pick({ name: true, phone: true, notes: true })
   .strict();
