@@ -79,7 +79,8 @@ test('migrateAndReset on the wrong database throws before any migration runs, to
     get(target, prop) {
       used.push(String(prop));
       if (prop === 'execute') return () => Promise.resolve([{ name: 'postgres' }]);
-      return Reflect.get(target, prop);
+      const value: unknown = Reflect.get(target, prop);
+      return value;
     },
   });
   try {
