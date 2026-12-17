@@ -42,6 +42,16 @@ the spec's "Calls made by Claude" and from the design questions the decision age
 - **Bounded assistant.** At most 4 model steps, 4 tool executions, a 20 s timeout, no provider retries, identical calls
   in a turn run once, recorded steps are capped; every stop reason and failure message is a named constant in
   `agent/limits.ts`. Driver errors never reach the model (a generic `Tool failed`).
+- **Model providers and fallback.** The owner has no Anthropic funds, so the assistant runs on free tiers: Groq is
+  primary (`@ai-sdk/groq` 4.0.97, default `llama-3.3-70b-versatile`) and Gemini free tier is the runtime fallback
+  (`@ai-sdk/google` 4.0.143, default `gemini-3.6-flash`); ids are constants in `agent/limits.ts` and chosen from each
+  provider's docs (tool calling supported). `buildModels` builds only providers whose key is present; with none, the
+  assistant answers 503 `ASSISTANT_UNAVAILABLE`. `runTurn` takes an ordered list and moves to the next model only when
+  the current call failed before any tool step was recorded and no proposal exists; after that it stops with
+  `stoppedBy: 'error'`, because retrying a turn that already ran could duplicate a proposal. Each attempt has the full
+  step and tool limits, so a fallback after a first-call timeout can take up to twice the timeout. The result records
+  `model` and `fallbackUsed`; prompts to both providers are identical, so the redaction and untrusted-text rules hold
+  for both (a test captures both mocks' prompts).
 - **Other calls.** Opening hours in their own table; quote TTL 15 min and proposal TTL 10 min; quantity 1 to 99 and 1
   to 50 lines; no chat persistence, no proposal reject route (unconfirmed proposals expire); one order per quote; a small
   `PATCH /menu-items/{id}` so "menu changed after a quote" runs through the API (not available to the assistant).
@@ -81,13 +91,14 @@ Two operators change the same observed order, settings or menu item.
 
 ## Tested model
 
-`claude-sonnet-5-5` is the default (`DEFAULT_MODEL_ID`, override with `ODY_MODEL`). **Not yet run live** (see Open
-items); the traces `pnpm eval` writes record the model id they were produced with. The ordinary suite and the eval plumbing run on a scripted
+Defaults: Groq `llama-3.3-70b-versatile` (`DEFAULT_GROQ_MODEL_ID`, override `ODY_MODEL`) and Gemini `gemini-3.6-flash`
+(`DEFAULT_GEMINI_MODEL_ID`, override `ODY_FALLBACK_MODEL`). **Not yet run live** (see Open items); the traces
+`pnpm eval` writes record the model id that answered, and whether a fallback was used. The ordinary suite and the eval plumbing run on a scripted
 mock model and need no credentials.
 
 ## Verification
 
-- `pnpm test`: 229 tests in 16 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
+- `pnpm test`: 241 tests in 17 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
 - Clean-checkout run (2026-12-16, clone of commit 770e516, fresh Docker volume): `pnpm install --frozen-lockfile` ok;
   `pnpm db:setup` ok ("Migrated and seeded"); `pnpm check` ok (typecheck, lint, contracts, 16 test files, 202 tests);
   `pnpm smoke` printed `smoke ok` after `cp apps/api/.dev.vars.example apps/api/.dev.vars`, which the README tells a new
@@ -100,8 +111,9 @@ mock model and need no credentials.
 
 ## Open items
 
-- **Live evidence.** `pnpm eval` has not been run against a real model, so `traces/` holds no trace files and the default
-  model id has not been checked against its provider. The tested model stays "not yet run live" until a real trace exists.
+- **Live evidence.** `pnpm eval` has not been run against a real model, so `traces/` holds no trace files and neither
+  default model id has been called with a real key (the ids come from the providers' docs and the installed SDK types;
+  free-tier rate limits and the tool-call behaviour of these models are unverified). The tested model stays "not yet run live" until a real trace exists.
 - **Browser smoke of the panel.** Not done; the panel was only exercised over HTTP through the Vite proxy. Three checks are
   left by hand: the Harbor delivery fee shows 250, a cancel adds an event, and two tabs produce a `STALE_VERSION`.
 
@@ -239,7 +251,7 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 
 ## Appendix: agent log
 
-- AI SDK 7.1.9 with `@ai-sdk/anthropic` 4.0.122. `ai/test` exports `MockLanguageModelV4` (and `MockLanguageModelV3`).
+- AI SDK 7.1.9 with `@ai-sdk/anthropic` 4.0.122 (replaced in Task 10 by `@ai-sdk/groq` and `@ai-sdk/google`, same V4 spec). `ai/test` exports `MockLanguageModelV4` (and `MockLanguageModelV3`).
   The Anthropic provider 4.x implements the V4 model spec, so Task 8 should use `MockLanguageModelV4`.
 - `wrangler dev` smoke (`pnpm smoke`) proves the Worker path with `nodejs_compat` and postgres.js.
 - Audit fix round (2026-12-16): one stored-proposal decoder for reads and confirm (corrupt or mismatched rows → 409 / persisted `conflicted`), per-weekday hours previews, expiry derived on GET; DB bound to loopback; `resetDb` checks `current_database()` = `ody_test`; settings read in one statement; the in-flight-submit test drives real `POST /orders` vs `PATCH /settings` (fails if submit's `FOR SHARE` is removed).
@@ -248,3 +260,4 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Task 8 fix round (2026-12-16; spec, SSOT, security: 0 blocker/0 major, 13 minor items fixed): in-flight dedupe of identical tool calls, per-proposal safe re-reads, MAX_RECORDED_STEPS cap with marker, stoppedBy 'empty', refusing calls after abort, tool names/messages/limits single-sourced, MAX_BODY_BYTES exported, `.DS_Store` untracked. New tests failed before the fix (dedupe: 3 rows; unreadable proposal: DomainError / 409; cap: 50 steps; empty: 'model'; 413: MAX_BODY_BYTES missing). Coverage tests that already passed were checked by mutation: removing the cache fails dedupe and retry tests. Commits 53986b6, 91f673b, 2565cca, e14276e.
 - Task 9 (2026-12-16): web panel (token picker, Settings, Orders, Assistant) on the Orval client only; labels in the picker map to the two demo tokens in `tokens.ts` (tokens never reach the DOM), money through `format.ts`, enums and error codes from generated constants. Typecheck, build and lint pass; no browser smoke was run (no `.dev.vars` access, shared DB), so the three Step 3 checks (Harbor fee 250, cancel adds an event, two-tab STALE_VERSION) are still to do by hand. Order action buttons were first rendered from every generated action; commit 2539acb added `allowedActions` to order detail, so the buttons now follow the server's list (INVALID_TRANSITION is still shown if a click races a change).
 - Task 10 (2026-12-16): `redact`, `db:reset` and one shared loopback/database-name guard (`src/lib/local-db.ts`, used by `db:setup`, `db:reset`, `eval`, `drizzle.config.ts` and the test helper), `eval` split into a tested library (`scripts/eval-run.ts`, scripted-model plumbing tests with negative cases) and a thin real-model entry (`scripts/eval.ts`, not run), README, this note. Carry-overs from the Task 9 re-review: proxy key `^/api/(?!/)`, port and limits must be positive integers (port at most 65535), and the `JSON.parse` ban is now scoped by file instead of switching `no-restricted-syntax` off. Found while testing: the clean clone could not start Postgres under `/private/tmp` (Colima does not share it); the clone check was repeated under the home directory. Mutation checks: removing `redact` from the trace writer fails the token/phone test; a no-op proposal made the first clarification test pass vacuously (the mutation had already set the delivery minimum to 20), so every eval case now starts from a fresh reseed.
+- Task 10 provider switch (2026-12-16): Anthropic replaced by Groq (primary) and Gemini free tier (fallback), no paid or live call made. Fallback only before any tool step or proposal; `TurnResult` gained `model` and `fallbackUsed`; new `ASSISTANT_UNAVAILABLE` (503). Mutation check: dropping the "no tool step, no proposal" condition from the fallback test fails `a failure after a proposal is not retried on the next model` and `a failure after a read-only tool step is not retried either`. Part A of the batch: pinned local port, `assertCurrentDatabase` before any migration (a test shows no `drizzle` schema is created on the wrong database; running it earlier had migrated the maintenance database, which was cleaned up by hand), phone-aware `redact`, staged traces, pickup-minimum/quote-change/timezone/double-confirm tests (removing the pickup branch's minimum fails the quote and diagnosis tests), `MAX_QUANTITY`/`MAX_LINES` single sources.

@@ -6,7 +6,7 @@
 
 **Architecture:** pnpm workspace with `apps/api` and `apps/web`. Types flow one way: Drizzle → drizzle-zod → strict domain schemas → `@hono/zod-openapi` routes → `openapi.json` → Orval → React. Every write, from HTTP or from the agent, goes through one domain function in one Postgres transaction. Agent tools can only read and propose. Confirm is a separate HTTP route.
 
-**Tech Stack:** TypeScript (strict), pnpm, Hono + @hono/zod-openapi, Cloudflare Wrangler (local), PostgreSQL 17 via docker compose, postgres.js, Drizzle ORM + drizzle-kit, drizzle-zod, zod 4, Orval (fetch client), Vite + React, Vitest, AI SDK Core + @ai-sdk/anthropic, typescript-eslint.
+**Tech Stack:** TypeScript (strict), pnpm, Hono + @hono/zod-openapi, Cloudflare Wrangler (local), PostgreSQL 17 via docker compose, postgres.js, Drizzle ORM + drizzle-kit, drizzle-zod, zod 4, Orval (fetch client), Vite + React, Vitest, AI SDK Core + @ai-sdk/groq + @ai-sdk/google, typescript-eslint.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-ody-ordering-assistant-design.md`. The assignment is `backend_ai_agent_assignment_odyssey_v2.md`; copy it into `docs/assignment.md` in Task 1.
 
@@ -134,7 +134,7 @@ Blocker and major findings go back through the fix round, using a fresh implemen
 
   - `compose.yaml` runs `postgres:17` on host port `54329` with user and password `ody`.
   - `docker/init.sql` creates the databases `ody` and `ody_test`.
-  - `.dev.vars.example` lists `DATABASE_URL`, `ANTHROPIC_API_KEY` and `ODY_MODEL`.
+  - `.dev.vars.example` lists `DATABASE_URL`, `GROQ_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `ODY_MODEL` and `ODY_FALLBACK_MODEL`.
   - `.gitignore` covers `.dev.vars`, `traces/raw/` and `node_modules`.
   - Copy the assignment into `docs/assignment.md`.
   - Run `pnpm db:up`. Expected: `docker compose ps` shows the database healthy.
@@ -201,7 +201,7 @@ test('openapi document lists /ready', () => {
 
 - [ ] **Step 8: Check the AI SDK and the Worker**
 
-  - Install `ai` and `@ai-sdk/anthropic`. Run `node -e "import('ai/test').then(m=>console.log(Object.keys(m)))"` from `apps/api`. Record the mock model class name (for example `MockLanguageModelV3`) in the engineering note. Task 8 uses it.
+  - Install `ai`, `@ai-sdk/groq` and `@ai-sdk/google` (originally `@ai-sdk/anthropic`; switched in Task 10 because no Anthropic funds were available). Run `node -e "import('ai/test').then(m=>console.log(Object.keys(m)))"` from `apps/api`. Record the mock model class name (for example `MockLanguageModelV3`) in the engineering note. Task 8 uses it.
   - `scripts/smoke-worker.sh`:
     - starts `wrangler dev` in the background; the port is read from `apps/api/wrangler.jsonc` (`dev.port`), the one place it is defined;
     - polls `GET /ready` for up to 30 s;
@@ -697,7 +697,7 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
   - say to report tool failures as they happened;
   - say money is in cents in tool inputs.
 
-  `worker.ts` builds the model with `createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(resolveModelId(env.ODY_MODEL))`, which falls back to `DEFAULT_MODEL_ID` (in `agent/limits.ts`) when `ODY_MODEL` is unset or blank.
+  `worker.ts` calls `buildModels(env)` (`agent/models.ts`): Groq from `GROQ_API_KEY` (id `ODY_MODEL`, default `DEFAULT_GROQ_MODEL_ID`) then Gemini from `GOOGLE_GENERATIVE_AI_API_KEY` (id `ODY_FALLBACK_MODEL`, default `DEFAULT_GEMINI_MODEL_ID`), only for the keys present; `runTurn` takes that ordered list and falls back only before any tool ran. No key: 503 `ASSISTANT_UNAVAILABLE`.
 
 - [ ] **Step 5: Run the tests and watch them pass.**
   Run: `pnpm --filter api test && pnpm lint && pnpm contracts`. Expected: all pass. Lint proves `agent/` imports no write module.
@@ -770,7 +770,7 @@ test('redacts tokens and phones deeply', () => {
 - [ ] **Step 2: Implement `scripts/eval.ts`**
 
   The script:
-  - refuses to run without `ANTHROPIC_API_KEY`;
+  - refuses to run without `GROQ_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`;
   - resets and seeds the dev DB (`ody`), never `ody_test`;
   - runs three conversations and a failure case (four verdicts) with the real model and saves `{ model, startedAt, durationMs, messages, result, dbReceipt? }`, redacted, to `traces/`.
 
@@ -783,11 +783,11 @@ test('redacts tokens and phones deeply', () => {
 
 - [ ] **Step 3: Run the eval (needs the user's key)**
 
-  The controller asks the user to put `ANTHROPIC_API_KEY` in `apps/api/.dev.vars` (never in chat or git), then runs `pnpm eval`. Expected: three trace files and four PASS lines. If the user can't provide a key, record "live evidence missing" as unfinished in the README and the engineering note. Don't fabricate traces.
+  The controller asks the user to put a provider key (`GROQ_API_KEY` and/or `GOOGLE_GENERATIVE_AI_API_KEY`) in `apps/api/.dev.vars` (never in chat or git), then runs `pnpm eval`. Expected: three trace files and four PASS lines. If the user can't provide a key, record "live evidence missing" as unfinished in the README and the engineering note. Don't fabricate traces.
 
 - [ ] **Step 4: Write `README.md` and finish `docs/engineering-note.md`**
 
-  **README:** prerequisites (Node and pnpm versions, Docker), `pnpm install --frozen-lockfile`, `pnpm db:setup`, `pnpm --filter api dev`, `pnpm --filter web dev`, `pnpm test`, `pnpm check`, `pnpm eval`, environment variables (`DATABASE_URL`, `TEST_DATABASE_URL`, `ANTHROPIC_API_KEY`, `ODY_MODEL`), demo tokens, and curl examples for quote → order → action.
+  **README:** prerequisites (Node and pnpm versions, Docker), `pnpm install --frozen-lockfile`, `pnpm db:setup`, `pnpm --filter api dev`, `pnpm --filter web dev`, `pnpm test`, `pnpm check`, `pnpm eval`, environment variables (`DATABASE_URL`, `TEST_DATABASE_URL`, `GROQ_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `ODY_MODEL`, `ODY_FALLBACK_MODEL`), demo tokens, and curl examples for quote → order → action.
 
   **Engineering note:**
   - Decisions: the type pipeline, tenant composite FKs, lock order, idempotency, and confirm via savepoint.

@@ -57,8 +57,10 @@ they are deterministic and assert database state, never wording.
 pnpm eval
 ```
 
-Needs `ANTHROPIC_API_KEY` (process environment or `apps/api/.dev.vars`; the script never prints either). It resets the
-dev database `ody` only, then runs four cases with the real model through `runTurn` and `confirmProposal`:
+Needs at least one of `GROQ_API_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY` (process environment or `apps/api/.dev.vars`; the
+script never prints either) and refuses to run without one. It builds its models with the same provider builder as the
+Worker, so the fallback rule below applies, and each trace records the model id that actually answered. It resets the dev
+database `ody` only, then runs four cases with the real model through `runTurn` and `confirmProposal`:
 
 | Case | Passes when (checked in the database and recorded steps, never in the wording) |
 | --- | --- |
@@ -90,11 +92,32 @@ traces redact tokens, keys and phone numbers only. Never put real customer data 
 | --- | --- | --- |
 | `DATABASE_URL` | Worker, `db:setup`, `db:reset`, `eval` | `postgres://ody:ody@localhost:54329/ody` (dev DB, loopback only) |
 | `TEST_DATABASE_URL` | tests | `postgres://ody:ody@localhost:54329/ody_test` (must be `ody_test`, loopback only) |
-| `ANTHROPIC_API_KEY` | Worker assistant route, `eval` | none; required for the assistant and `eval` |
-| `ODY_MODEL` | Worker, `eval` | blank: `DEFAULT_MODEL_ID` in `apps/api/src/agent/limits.ts` |
+| `GROQ_API_KEY` | Worker assistant route, `eval` | none; primary provider (Groq) |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Worker assistant route, `eval` | none; fallback provider (Gemini free tier), the Google SDK's own variable name |
+| `ODY_MODEL` | Worker, `eval` | blank: `DEFAULT_GROQ_MODEL_ID` (`llama-3.3-70b-versatile`) in `apps/api/src/agent/limits.ts` |
+| `ODY_FALLBACK_MODEL` | Worker, `eval` | blank: `DEFAULT_GEMINI_MODEL_ID` (`gemini-3.6-flash`) in `apps/api/src/agent/limits.ts` |
 
 `apps/api/.dev.vars` is the file wrangler loads; `.dev.vars.example` lists the names. It is git-ignored: never commit a
-key. The default model id has not been run against the provider yet (see Unfinished work).
+key. The default model ids have not been run against the providers yet (see Unfinished work).
+
+### Model providers
+
+Groq is primary and Gemini (Google AI Studio free tier) is the fallback; both have free tiers, which is why neither
+Anthropic nor any paid account is needed. The Worker and `eval` build only the providers whose key is present: Groq
+only, Gemini only, or both in that order. With no key at all, `POST /assistant/turn` answers 503
+`ASSISTANT_UNAVAILABLE` instead of crashing. Default ids are named constants in `apps/api/src/agent/limits.ts` (the only
+copy): `llama-3.3-70b-versatile` (Groq's tool-use docs list it) and `gemini-3.6-flash` (Google's model page lists function
+calling and a free tier). Neither has been called with a real key here.
+
+- **Fallback rule.** A turn moves to the next model only if the current model call failed (provider error, rate limit,
+  timeout) before any tool step was recorded and before any proposal existed. After any tool ran or a proposal exists the
+  turn stops with `stoppedBy: "error"` and says so; it is never retried, so a retry cannot duplicate a proposal. Every
+  turn result reports `model` (the id that answered) and `fallbackUsed`; the panel shows both.
+- **Rate limits.** Free tiers are small (for example, Groq's rate-limit page lists 8K tokens per minute for
+  `openai/gpt-oss-120b` on its base plan) and a 429 is just a provider failure: a first-call 429 falls back, a later one
+  ends the turn honestly. Check your own limits in each console.
+- **Privacy.** Google's free tier may use prompts to improve its models. The eval and the seed send only public demo seed
+  data (customer names, items, settings); do not put real data in the dev database or the assistant.
 
 ## Demo tokens
 
@@ -129,7 +152,7 @@ curl -s -X POST $API/orders/$ORDER/actions -H "$H" -H "$J" -d '{"action":"cancel
 curl -s $API/orders/$ORDER -H "$SAKURA" | jq .error.code                                     # NOT_FOUND: other tenant
 ```
 
-The assistant turn and the operator's confirmation (needs `ANTHROPIC_API_KEY`; the model may answer differently each
+The assistant turn and the operator's confirmation (needs `GROQ_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`; the model may answer differently each
 time, so read the proposal before you confirm it):
 
 ```bash
