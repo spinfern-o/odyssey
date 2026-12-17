@@ -50,7 +50,7 @@ function toDraft(s: SettingsData): Draft {
     timezone: s.timezone,
     days: WEEKDAYS.map((weekday) => {
       const h = s.hours.find((x) => x.weekday === weekday);
-      return h === undefined ? { open: false, from: '09:00', to: '17:00' } : { open: true, from: minutesToClock(h.opensMin), to: minutesToClock(h.closesMin) };
+      return h === undefined ? { open: false, from: '', to: '' } : { open: true, from: minutesToClock(h.opensMin), to: minutesToClock(h.closesMin) };
     }),
   };
 }
@@ -163,9 +163,9 @@ export function Settings() {
                 <input type="checkbox" checked={day.open} onChange={(e) => { setDraft({ ...draft, days: draft.days.map((d, i) => (i === weekday ? { ...d, open: e.target.checked } : d)) }); }} />
                 {weekdayName(weekday)}
               </label>
-              <input aria-label={`${weekdayName(weekday)} opens`} className="time" value={day.from} disabled={!day.open} onChange={(e) => { setDraft({ ...draft, days: draft.days.map((d, i) => (i === weekday ? { ...d, from: e.target.value } : d)) }); }} />
+              <input aria-label={`${weekdayName(weekday)} opens`} className="time" placeholder="HH:MM" value={day.from} disabled={!day.open} onChange={(e) => { setDraft({ ...draft, days: draft.days.map((d, i) => (i === weekday ? { ...d, from: e.target.value } : d)) }); }} />
               <span aria-hidden="true">to</span>
-              <input aria-label={`${weekdayName(weekday)} closes`} className="time" value={day.to} disabled={!day.open} onChange={(e) => { setDraft({ ...draft, days: draft.days.map((d, i) => (i === weekday ? { ...d, to: e.target.value } : d)) }); }} />
+              <input aria-label={`${weekdayName(weekday)} closes`} className="time" placeholder="HH:MM" value={day.to} disabled={!day.open} onChange={(e) => { setDraft({ ...draft, days: draft.days.map((d, i) => (i === weekday ? { ...d, to: e.target.value } : d)) }); }} />
             </div>
           ))}
         </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authInit } from './api/auth';
 import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure';
-import { formatMoney, formatTime, pick } from './format';
+import { formatMoney, formatTime, pick, shortId } from './format';
 import { getOrders, getOrdersId, postOrdersIdActions } from './generated/api';
 import { GetOrdersStatus, type OrderActionCommandAction, type OrderDetail, type OrderSummary } from './generated/model';
 import { ErrorBox, Field } from './ui';
@@ -97,7 +97,7 @@ export function Orders() {
                 <tr key={o.id} aria-selected={selected === o.id}>
                   <th scope="row">
                     <button type="button" className="link" onClick={() => { setSelected(o.id); setResult(null); setFailure(null); }}>
-                      {o.id.slice(0, 8)}
+                      {shortId(o.id)}
                     </button>
                   </th>
                   <td><span className={`badge s-${o.status}`}>{o.status}</span></td>
@@ -116,7 +116,7 @@ export function Orders() {
         ) : (
           <>
             <div className="row between">
-              <h2>Order {detail.id.slice(0, 8)}</h2>
+              <h2>Order {shortId(detail.id)}</h2>
               <span className={`badge s-${detail.status}`}>{detail.status}</span>
             </div>
             <p className="muted">{detail.mode} for {formatTime(detail.fulfillmentAt)}, version {detail.version}</p>

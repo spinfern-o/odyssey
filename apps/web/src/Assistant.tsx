@@ -1,6 +1,7 @@
 import { useState, type SyntheticEvent } from 'react';
 import { authInit } from './api/auth';
 import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure';
+import { shortId } from './format';
 import { postAssistantTurn, postProposalsIdConfirm } from './generated/api';
 import {
   ErrorEnvelopeErrorCode,
@@ -48,7 +49,7 @@ function Receipt({ receipt }: { receipt: ProposalReceipt }) {
   return 'changed' in receipt ? (
     <>Applied. Settings version {receipt.version}, changed: {receipt.changed.join(', ') || 'nothing'}</>
   ) : (
-    <>Applied. Order {receipt.orderId.slice(0, 8)}: {receipt.fromStatus} to {receipt.toStatus}, version {receipt.version}, event {receipt.eventId.slice(0, 8)}</>
+    <>Applied. Order {shortId(receipt.orderId)}: {receipt.fromStatus} to {receipt.toStatus}, version {receipt.version}, event {shortId(receipt.eventId)}</>
   );
 }
 
@@ -66,7 +67,7 @@ function Proposal({ proposal, outcome, busy, onConfirm }: { proposal: ProposalVi
           preview.changes.map((c) => <li key={c.field}>{c.display}</li>)
         ) : (
           <li>
-            {preview.action} order {preview.orderId.slice(0, 8)}: {preview.fromStatus} to {preview.toStatus}
+            {preview.action} order {shortId(preview.orderId)}: {preview.fromStatus} to {preview.toStatus}
           </li>
         )}
       </ul>
