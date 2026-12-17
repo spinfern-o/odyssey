@@ -18,6 +18,8 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '
 
 /** Only ody_test on this machine. Query and fragment are refused: postgres.js reads host/dbname overrides from them. */
 export function assertTestUrl(url: string): string {
+  // new URL() silently drops tab/CR/LF; postgres.js parses the raw string, so they must not exist at all.
+  if (/[\t\r\n]/.test(url)) throw new Error('Refusing to run tests against a URL containing tab, CR or LF');
   const parsed = new URL(url);
   const dbName = parsed.pathname.replace(/^\//, '');
   if (dbName !== TEST_DB_NAME || !LOOPBACK_HOSTS.has(parsed.hostname) || parsed.search !== '' || parsed.hash !== '') {

@@ -26,6 +26,9 @@ const REFUSED_URLS = [
   'postgres://ody:ody@localhost:54329/ody_test?dbname=prod',
   'postgres://ody:ody@localhost:54329/ody_test?dbname=ody',
   'postgres://ody:ody@localhost:54329/ody_test#prod',
+  // WHATWG URL strips tab/CR/LF, so the parsed host looks local while postgres.js sees the raw string.
+  'postgres://ody:ody@local\thost:54329/ody_test',
+  'postgres://ody:ody@localhost:54329/ody_test\n',
 ];
 
 test.each(REFUSED_URLS)('test helper refuses %s', (url) => {
