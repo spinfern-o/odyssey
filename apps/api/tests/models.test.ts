@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DEFAULT_GEMINI_MODEL_ID, DEFAULT_GROQ_MODEL_ID, resolveModelId } from '../src/agent/limits';
+import { DEFAULT_GEMINI_MODEL_ID, DEFAULT_GROQ_MODEL_ID, isSafeModelId, resolveModelId } from '../src/agent/limits';
 import { buildModels, MODEL_KEY_VARS, modelKeys } from '../src/agent/models';
 
 // Fake keys: building a model makes no network call.
@@ -59,4 +59,12 @@ test('keys are trimmed once and listed for redaction', () => {
   expect(modelKeys(env({ GROQ_API_KEY: '  gsk_one  ', GOOGLE_GENERATIVE_AI_API_KEY: ' g2 ' }))).toEqual(['gsk_one', 'g2']);
   expect(modelKeys(env({ GROQ_API_KEY: '   ' }))).toEqual([]);
   expect(MODEL_KEY_VARS).toEqual(['GROQ_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY']);
+});
+
+test('both default ids pass the validator, and the Groq default is an org/name id', () => {
+  expect(isSafeModelId(DEFAULT_GROQ_MODEL_ID)).toBe(true);
+  expect(isSafeModelId(DEFAULT_GEMINI_MODEL_ID)).toBe(true);
+  expect(DEFAULT_GROQ_MODEL_ID).toBe('openai/gpt-oss-120b');
+  expect(buildModels(env({ GROQ_API_KEY: 'k' })).map((m) => m.id)).toEqual(['openai/gpt-oss-120b']);
+  for (const alt of ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b']) expect(isSafeModelId(alt)).toBe(true);
 });

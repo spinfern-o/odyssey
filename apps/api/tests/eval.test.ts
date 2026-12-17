@@ -39,7 +39,7 @@ function script(overrides: { mutation?: Script; clarification?: Script } = {}): 
   ];
 }
 
-async function run(s: Script, closedDb?: () => Promise<Db>) {
+async function run(s: Script, closedDb?: () => Promise<Db>, diagnostics: string[] = [], secrets: readonly string[] = DEMO_TOKENS) {
   const sm = scriptedModel(s);
   const { verdicts, tracesWritten } = await runEval({
     db,
@@ -54,7 +54,8 @@ async function run(s: Script, closedDb?: () => Promise<Db>) {
     models: [{ id: 'scripted-model', model: sm.model }],
     clock: clock.now,
     outDir,
-    secrets: DEMO_TOKENS,
+    secrets,
+    onDiagnostic: (line) => diagnostics.push(line),
   });
   return Object.assign(Object.fromEntries(verdicts.map((v) => [v.name, v.pass])), { tracesWritten });
 }
@@ -127,4 +128,27 @@ test('a case that throws leaves the existing traces untouched and no staging dir
   expect(await readdir(outDir)).toEqual(['diagnosis.json']);
   expect(await readFile(join(outDir, 'diagnosis.json'), 'utf8')).toBe('{"old":true}');
   expect(await stagingLeftovers()).toEqual([]);
+});
+
+test('a provider failure prints a scrubbed one-line diagnostic and puts nothing in the traces', async () => {
+  const KEY = 'fake-LIVEKEY-for-tests';
+  const s = script();
+  s.splice(0, 2, { throwMessage: `401 for key ${KEY}: ${'x'.repeat(400)}` });
+  const diagnostics: string[] = [];
+  await run(s, undefined, diagnostics, [...DEMO_TOKENS, KEY]);
+  expect(diagnostics).toHaveLength(1);
+  const line = diagnostics[0] ?? '';
+  expect(line).toContain('[KEY]');
+  expect(line).not.toContain(KEY);
+  expect(line).toContain('scripted-model');
+  expect(line).toContain('Error');
+  expect(line.includes('\n')).toBe(false);
+  expect(line.length).toBeLessThan(400);
+  for (const file of await readdir(outDir)) expect(await readFile(join(outDir, file), 'utf8')).not.toContain('LIVEKEY');
+});
+
+test('no diagnostic is printed when no case ends in a provider error', async () => {
+  const diagnostics: string[] = [];
+  await run(script(), undefined, diagnostics);
+  expect(diagnostics).toEqual([]);
 });

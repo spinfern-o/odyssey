@@ -4,7 +4,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 
 type Reply = { toolCalls?: { name: string; input: unknown }[]; text?: string };
 /** `before` runs when the model is called for this step, before it answers (to change the DB mid-turn). */
-type ScriptStep = ((Reply & { hang?: false }) | { hang: true }) & { before?: () => Promise<void> } | 'throw' | 'hang';
+type ScriptStep = ((Reply & { hang?: false }) | { hang: true }) & { before?: () => Promise<void> } | { throwMessage: string } | 'throw' | 'hang';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -26,7 +26,8 @@ export function scriptedModel(script: ScriptStep[]): { model: LanguageModel; pro
       call += 1;
       if (step === undefined) throw new Error('scripted model: script exhausted');
       if (step === 'throw') throw new Error('scripted model: provider failure');
-      if (step !== 'hang') await step.before?.();
+      if (step !== 'hang' && 'throwMessage' in step) throw new Error(step.throwMessage);
+      if (step !== 'hang' && !('throwMessage' in step)) await step.before?.();
       // Never answers; settles only when the caller's abort signal fires, like a stalled provider.
       if (step === 'hang' || step.hang === true) {
         return new Promise((_, reject) => {

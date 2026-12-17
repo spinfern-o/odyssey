@@ -1,5 +1,4 @@
 import { generateText, NoSuchToolError, stepCountIs } from 'ai';
-import type { LanguageModel } from 'ai';
 import type { AssistantDeps } from '../domain/assistant';
 import { assistantFor } from '../domain/assistant';
 import type { ProposalView } from '../domain/schemas';
@@ -15,6 +14,11 @@ export interface TurnDeps extends AssistantDeps {
   models: readonly NamedModel[];
   /** Defaults to TURN_TIMEOUT_MS per attempt; tests inject a short one. */
   timeoutMs?: number;
+  /**
+   * Called with the raw error when a model call fails (not on a timeout), so a caller that asks (the eval) can print a scrubbed
+   * diagnostic. It is never part of TurnResult or the HTTP response; callers must scrub it before showing it.
+   */
+  onProviderError?: (info: { modelId: string; error: unknown }) => void;
 }
 
 interface Attempt {
@@ -26,7 +30,7 @@ interface Attempt {
 }
 
 /** One model, one full set of limits. Steps are recorded by the tools themselves, so they survive a model failure mid-turn. */
-async function attempt(deps: TurnDeps, model: LanguageModel, messages: ChatMessage[]): Promise<Attempt> {
+async function attempt(deps: TurnDeps, { id, model }: NamedModel, messages: ChatMessage[]): Promise<Attempt> {
   const budget = { remaining: TOOL_BUDGET };
   const recorder = newRecorder();
   const tools = buildTools(deps, budget, recorder);
@@ -56,8 +60,9 @@ async function attempt(deps: TurnDeps, model: LanguageModel, messages: ChatMessa
       return finish(REPLIES[stoppedBy], stoppedBy);
     }
     return finish(REPLIES.empty, 'empty');
-  } catch {
+  } catch (error) {
     const stoppedBy = signal.aborted ? 'timeout' : 'error';
+    if (stoppedBy === 'error') deps.onProviderError?.({ modelId: id, error });
     return finish(REPLIES[stoppedBy], stoppedBy);
   }
 }
@@ -80,7 +85,7 @@ export async function runTurn(deps: TurnDeps, messages: ChatMessage[]): Promise<
   let last: Attempt | undefined;
   for (const [i, named] of deps.models.entries()) {
     used = i;
-    last = await attempt(deps, named.model, messages);
+    last = await attempt(deps, named, messages);
     if (!failedBeforeAnything(last)) break;
   }
   const answered = deps.models[used];

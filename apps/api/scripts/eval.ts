@@ -20,6 +20,10 @@ if (models.length === 0) {
   process.exit(1);
 }
 
+// Startup check: which providers are configured and which model ids they resolved to (ids only, never keys).
+const providerOf = (m: (typeof models)[number]): string => (typeof m.model === 'string' ? 'unknown' : m.model.provider);
+console.log(`providers in order: ${models.map((m, i) => `${i === 0 ? 'primary' : 'fallback'} ${providerOf(m)} ${m.id}`).join('; ')}`);
+
 const url = devDbUrl();
 const { db, close } = createDb(url, { max: 4 });
 try {
@@ -35,6 +39,7 @@ try {
     clock: () => new Date(),
     outDir: join(apiRoot, '..', '..', 'traces'),
     secrets: [...DEMO_TOKENS, ...modelKeys(process.env)],
+    onDiagnostic: (line) => { console.log(`DIAG  ${line}`); },
   });
   for (const v of verdicts) console.log(`${v.pass ? 'PASS' : 'FAIL'}  ${v.name}: ${v.detail}`);
   console.log(`models in order: ${models.map((m) => m.id).join(', ')}; database ${DEV_DB_NAME}; ${tracesWritten ? 'traces written to traces/' : 'traces/ left untouched: not every trace was produced'}`);

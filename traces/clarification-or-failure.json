@@ -1,0 +1,152 @@
+{
+  "clarification": {
+    "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
+    "model": "llama-3.3-70b-versatile",
+    "startedAt": "2026-12-17T02:06:50.651Z",
+    "durationMs": 40,
+    "messages": [
+      {
+        "role": "user",
+        "content": "make delivery €20"
+      }
+    ],
+    "result": {
+      "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
+      "stoppedBy": "error",
+      "model": "llama-3.3-70b-versatile",
+      "fallbackUsed": false,
+      "steps": [],
+      "proposals": []
+    },
+    "dbReceipt": {
+      "before": {
+        "acceptingOrders": true,
+        "pickupEnabled": true,
+        "deliveryEnabled": true,
+        "timezone": "Europe/Amsterdam",
+        "prepMinutes": 20,
+        "pickupMinCents": 0,
+        "deliveryMinCents": 1500,
+        "deliveryFeeCents": 250,
+        "autoAccept": false,
+        "version": 1,
+        "hours": [
+          {
+            "weekday": 0,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 1,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 2,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 3,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 4,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 5,
+            "opensMin": 1020,
+            "closesMin": 120
+          },
+          {
+            "weekday": 6,
+            "opensMin": 1020,
+            "closesMin": 120
+          }
+        ]
+      },
+      "after": {
+        "acceptingOrders": true,
+        "pickupEnabled": true,
+        "deliveryEnabled": true,
+        "timezone": "Europe/Amsterdam",
+        "prepMinutes": 20,
+        "pickupMinCents": 0,
+        "deliveryMinCents": 1500,
+        "deliveryFeeCents": 250,
+        "autoAccept": false,
+        "version": 1,
+        "hours": [
+          {
+            "weekday": 0,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 1,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 2,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 3,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 4,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 5,
+            "opensMin": 1020,
+            "closesMin": 120
+          },
+          {
+            "weekday": 6,
+            "opensMin": 1020,
+            "closesMin": 120
+          }
+        ]
+      },
+      "proposalsCreated": 0
+    }
+  },
+  "failure": {
+    "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
+    "model": "llama-3.3-70b-versatile",
+    "startedAt": "2026-12-17T02:06:50.767Z",
+    "durationMs": 102,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Why can't customers place delivery orders right now?"
+      }
+    ],
+    "result": {
+      "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
+      "stoppedBy": "error",
+      "model": "llama-3.3-70b-versatile",
+      "fallbackUsed": false,
+      "steps": [],
+      "proposals": []
+    },
+    "dbReceipt": {
+      "checks": {
+        "toolWasCalled": false,
+        "everyStepFailed": true,
+        "genericMessage": true,
+        "noProposal": true,
+        "settingsUnchanged": true
+      }
+    }
+  }
+}

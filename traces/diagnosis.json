@@ -1,0 +1,20 @@
+{
+  "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
+  "model": "llama-3.3-70b-versatile",
+  "startedAt": "2026-12-17T02:06:50.291Z",
+  "durationMs": 133,
+  "messages": [
+    {
+      "role": "user",
+      "content": "Why can't customers place delivery orders right now?"
+    }
+  ],
+  "result": {
+    "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
+    "stoppedBy": "error",
+    "model": "llama-3.3-70b-versatile",
+    "fallbackUsed": false,
+    "steps": [],
+    "proposals": []
+  }
+}

@@ -9,10 +9,12 @@ export const MAX_RECORDED_STEPS = TOOL_BUDGET * MAX_STEPS;
 export const TURN_TIMEOUT_MS = 20_000;
 export const MAX_MESSAGE_CHARS = 2000;
 export const MAX_MESSAGES = 20;
-// The only copies of the default model ids. Both support tool calling per the providers' docs (Groq tool-use docs list
-// llama-3.3-70b-versatile; Google's model page lists gemini-3.6-flash with function calling and a free tier).
+// The only copies of the default model ids. Both support tool calling per the providers' docs. The Groq id comes from
+// listing the models a real key can use (2026-12-16): the docs also listed llama-3.3-70b-versatile, which answered 404 for
+// that account. Alternatives that key could use: openai/gpt-oss-20b and qwen/qwen3.8-27b. Google's model page lists
+// gemini-3.6-flash with function calling and a free tier (not yet called with a real key).
 /** Primary: used when ODY_MODEL is unset or blank. */
-export const DEFAULT_GROQ_MODEL_ID = 'llama-3.3-70b-versatile';
+export const DEFAULT_GROQ_MODEL_ID = 'openai/gpt-oss-120b';
 /** Fallback: used when ODY_FALLBACK_MODEL is unset or blank. */
 export const DEFAULT_GEMINI_MODEL_ID = 'gemini-3.6-flash';
 /** A provider model id: letters, digits and . _ : -, optionally one "org/name" slash; no "..", at most 100 characters. */

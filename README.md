@@ -94,7 +94,7 @@ traces redact tokens, keys and phone numbers only. Never put real customer data 
 | `TEST_DATABASE_URL` | tests | `postgres://ody:ody@localhost:54329/ody_test` (must be `ody_test`, loopback only) |
 | `GROQ_API_KEY` | Worker assistant route, `eval` | none; primary provider (Groq) |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Worker assistant route, `eval` | none; fallback provider (Gemini free tier), the Google SDK's own variable name |
-| `ODY_MODEL` | Worker, `eval` | blank: `DEFAULT_GROQ_MODEL_ID` (`llama-3.3-70b-versatile`) in `apps/api/src/agent/limits.ts` |
+| `ODY_MODEL` | Worker, `eval` | blank: `DEFAULT_GROQ_MODEL_ID` (`openai/gpt-oss-120b`) in `apps/api/src/agent/limits.ts` |
 | `ODY_FALLBACK_MODEL` | Worker, `eval` | blank: `DEFAULT_GEMINI_MODEL_ID` (`gemini-3.6-flash`) in `apps/api/src/agent/limits.ts` |
 
 `apps/api/.dev.vars` is the file wrangler loads; `.dev.vars.example` lists the names. It is git-ignored: never commit a
@@ -106,11 +106,19 @@ Groq is primary and Gemini (Google AI Studio free tier) is the fallback; both ha
 Anthropic nor any paid account is needed. The Worker and `eval` build only the providers whose key is present: Groq
 only, Gemini only, or both in that order. With no key at all, `POST /assistant/turn` answers 503
 `ASSISTANT_UNAVAILABLE` instead of crashing. Default ids are named constants in `apps/api/src/agent/limits.ts` (the only
-copy): `llama-3.3-70b-versatile` (Groq's tool-use docs list it) and `gemini-3.6-flash` (Google's model page lists function
-calling and a free tier). Neither has been called with a real key here.
+copy): `openai/gpt-oss-120b` (Groq) and `gemini-3.6-flash` (Google's model page lists function calling and a free tier).
+The Groq id comes from listing the models a real key can use: the docs also listed `llama-3.3-70b-versatile`, which
+answered 404 for that account on 2026-12-16. Other ids that key could use: `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`
+(set `ODY_MODEL`). The Gemini id has not been called with a real key here.
+
+**Old `.dev.vars` files:** if you copied an earlier `.dev.vars.example`, delete or blank any `ODY_MODEL` line (an id from
+another provider, such as an Anthropic one, sent to Groq answers 404). A blank or unset value uses the default.
+`pnpm eval` prints the configured providers and resolved model ids (ids only) before it runs, and on a provider failure
+prints one scrubbed diagnostic line (`DIAG`: model id, error class, HTTP status, message with keys replaced by `[KEY]`,
+300 characters at most) to the console only, never to traces or the HTTP API.
 
 - **Model id validation.** `ODY_MODEL` and `ODY_FALLBACK_MODEL` must look like a model id (letters, digits, `. _ : -`,
-  at most one `org/name` slash, at most 100 characters) and must not look like a key (`gsk_`, `AIza`). Anything else, or a
+  at most one `org/name` slash, at most 100 characters) and must not look like a key (`gsk_`, `AIza`, `sk-`, `sk_`, or a long unbroken letter/digit run). Anything else, or a
   non-string value, is ignored and the default id is used, so a bad value never reaches a URL and never takes the
   assistant down. Keys are trimmed; a blank key counts as unset.
 - **Fallback rule.** A turn moves to the next model only if the current model call failed (provider error, rate limit,

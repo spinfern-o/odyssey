@@ -599,3 +599,29 @@ test('a tool that is still running when the turn times out blocks the fallback: 
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(await proposalCount()).toBeLessThanOrEqual(1);
 });
+
+// --- Provider error channel: only for callers that ask; never in TurnResult or the HTTP body ---
+
+const LEAKY = 'upstream said: key sk-live-SECRET123 rejected';
+
+test('the provider error goes only to a caller-supplied callback, never into the result', async () => {
+  const seen: { modelId: string; error: unknown }[] = [];
+  const sm = scriptedModel([{ throwMessage: LEAKY }]);
+  const result = await runTurn(
+    { db, ctx: harborCtx, clock: clock.now, models: [{ id: PRIMARY, model: sm.model }], onProviderError: (e) => seen.push(e) },
+    ask('help'),
+  );
+  expect(seen).toHaveLength(1);
+  expect(seen[0]?.modelId).toBe(PRIMARY);
+  expect(seen[0]?.error instanceof Error && seen[0].error.message).toContain('SECRET123');
+  expect(Object.keys(result).sort()).toEqual(['fallbackUsed', 'model', 'proposals', 'reply', 'steps', 'stoppedBy']);
+  expect(JSON.stringify(result)).not.toContain('SECRET123');
+});
+
+test('the HTTP route never carries the provider error text', async () => {
+  const { app } = appWith([{ throwMessage: LEAKY }]);
+  const res = await call(app, h.token, 'POST', '/assistant/turn', { messages: ask('help') });
+  expect(res.status).toBe(200);
+  expect(JSON.stringify(res.body)).not.toContain('SECRET123');
+  expect(turnResultSchema.parse(res.body).stoppedBy).toBe('error');
+});

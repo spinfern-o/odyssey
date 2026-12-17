@@ -43,9 +43,12 @@ the spec's "Calls made by Claude" and from the design questions the decision age
   in a turn run once, recorded steps are capped; every stop reason and failure message is a named constant in
   `agent/limits.ts`. Driver errors never reach the model (a generic `Tool failed`).
 - **Model providers and fallback.** The owner has no Anthropic funds, so the assistant runs on free tiers: Groq is
-  primary (`@ai-sdk/groq` 4.0.97, default `llama-3.3-70b-versatile`) and Gemini free tier is the runtime fallback
+  primary (`@ai-sdk/groq` 4.0.97, default `openai/gpt-oss-120b`) and Gemini free tier is the runtime fallback
   (`@ai-sdk/google` 4.0.143, default `gemini-3.6-flash`); ids are constants in `agent/limits.ts` and chosen from each
-  provider's docs (tool calling supported). `buildModels` builds only providers whose key is present; with none, the
+  provider's docs (tool calling supported). The first Groq default, `llama-3.3-70b-versatile`, came from the docs lookup
+  and answered 404 for the owner's account on 2026-12-16; listing the models that key can use gave `openai/gpt-oss-120b`,
+  `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` as chat-capable, so the 120b is the default and the other two are the
+  alternatives (`ODY_MODEL`). A stale `ODY_MODEL` from an older example (an Anthropic id) also 404s on Groq. `buildModels` builds only providers whose key is present; with none, the
   assistant answers 503 `ASSISTANT_UNAVAILABLE`. `runTurn` takes an ordered list and moves to the next model only when
   the current call failed before any tool step was recorded and no proposal exists; after that it stops with
   `stoppedBy: 'error'`, because retrying a turn that already ran could duplicate a proposal. Each attempt has the full
@@ -91,7 +94,7 @@ Two operators change the same observed order, settings or menu item.
 
 ## Tested model
 
-Defaults: Groq `llama-3.3-70b-versatile` (`DEFAULT_GROQ_MODEL_ID`, override `ODY_MODEL`) and Gemini `gemini-3.6-flash`
+Defaults: Groq `openai/gpt-oss-120b` (`DEFAULT_GROQ_MODEL_ID`, override `ODY_MODEL`) and Gemini `gemini-3.6-flash`
 (`DEFAULT_GEMINI_MODEL_ID`, override `ODY_FALLBACK_MODEL`). **Not yet run live** (see Open items); the traces
 `pnpm eval` writes record the model id that answered, and whether a fallback was used. The ordinary suite and the eval plumbing run on a scripted
 mock model and need no credentials.
@@ -274,3 +277,4 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Task 10 provider switch (2026-12-16): Anthropic replaced by Groq (primary) and Gemini free tier (fallback), no paid or live call made. Fallback only before any tool step or proposal; `TurnResult` gained `model` and `fallbackUsed`; new `ASSISTANT_UNAVAILABLE` (503). Mutation check: dropping the "no tool step, no proposal" condition from the fallback test fails `a failure after a proposal is not retried on the next model` and `a failure after a read-only tool step is not retried either`. Part A of the batch: pinned local port, `assertCurrentDatabase` before any migration (a test shows no `drizzle` schema is created on the wrong database; running it earlier had migrated the maintenance database, which was cleaned up by hand), phone-aware `redact`, staged traces, pickup-minimum/quote-change/timezone/double-confirm tests (removing the pickup branch's minimum fails the quote and diagnosis tests), `MAX_QUANTITY`/`MAX_LINES` single sources.
 - Task 10 last round (2026-12-16): fallback guard also reads the tools' own budget (`toolsStarted`) and a tool stuck on the database no longer holds the turn past its timeout (race against the abort signal; before it, the turn waited for the lock and the new test deadlocked); model ids validated (an org/name slash is allowed because Groq ids such as `openai/gpt-oss-120b` need it, which the suggested pattern would reject); non-string env values and blank keys treated as unset; `redact` handles 0-led digit runs, dotted phones, cycles, key collisions and Map keys; `MODEL_KEY_VARS`, `NO_MODEL_MESSAGE` and `modelKeys` are single sources; drift tests for `.dev.vars.example` and `docker/init.sql`. Nested `hours` entries were already strict (`dayWindowSchema.strict()`), so that test passed on arrival.
 - Task 10 final round (2026-12-16): `redact` keeps an own `__proto__` key as an own property (defineProperty) and loops the collision suffix until the name is free; model ids also reject `sk-`/`sk_` prefixes and any 24+ run of letters and digits (long hex or base64 tokens), so a pasted key can never be echoed in `TurnResult.model`. The "safe direction" redaction note is in `redact.ts` and Open items.
+- Task 10 live-eval fix (2026-12-16): the first live run showed Groq answering 404 for the docs-listed llama id; default is now `openai/gpt-oss-120b` (validator accepts its one slash, by test). `runTurn` takes an optional `onProviderError` callback (raw error, only for callers that ask); the eval turns it into one scrubbed console line (`[KEY]`, 300 characters) and prints the providers and resolved ids at startup. `TurnResult` and the HTTP body are unchanged (tests: key set of the result, and no error text in the route output).

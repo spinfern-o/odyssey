@@ -31,6 +31,8 @@ export interface EvalDeps {
   outDir: string;
   /** Strings that must never appear in a trace (bearer tokens, the API key). */
   secrets: readonly string[];
+  /** Receives a scrubbed one-line diagnostic when a model call fails; for the console only, never written to traces. */
+  onDiagnostic?: (line: string) => void;
 }
 
 export interface Verdict {
@@ -84,6 +86,18 @@ function changedFields(before: Settings, after: Settings): string[] {
     .map(([key]) => key);
 }
 
+const MAX_DIAGNOSTIC_MESSAGE = 300;
+
+/** One line: model id, error class, HTTP status if present, and the message with every secret replaced by [KEY], truncated. */
+export function describeProviderError({ modelId, error }: { modelId: string; error: unknown }, secrets: readonly string[]): string {
+  const name = error instanceof Error ? error.name : typeof error;
+  const status: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, 'statusCode') : undefined;
+  const raw = error instanceof Error ? error.message : '';
+  const scrubbed = secrets.filter((s) => s.trim() !== '').sort((a, b) => b.length - a.length).reduce((t, s) => t.replaceAll(s, '[KEY]'), raw);
+  const message = scrubbed.replace(/\s+/g, ' ').slice(0, MAX_DIAGNOSTIC_MESSAGE);
+  return `provider error [${modelId}] ${name}${typeof status === 'number' ? ` status ${String(status)}` : ''}: ${message}`;
+}
+
 export async function runEval(deps: EvalDeps): Promise<EvalOutcome> {
   const { db, clock } = deps;
   // Traces are staged next to outDir and swapped in only when complete, so a failed run never leaves a mix of old and new files.
@@ -101,7 +115,10 @@ export async function runEval(deps: EvalDeps): Promise<EvalOutcome> {
     const messages: ChatMessage[] = [{ role: 'user', content: prompt }];
     const startedAt = new Date();
     const started = Date.now();
-    const result = await runTurn({ db: handle, ctx, clock, models: deps.models }, messages);
+    const result = await runTurn(
+      { db: handle, ctx, clock, models: deps.models, onProviderError: (e) => deps.onDiagnostic?.(describeProviderError(e, deps.secrets)) },
+      messages,
+    );
     return { messages, result, startedAt, started };
   }
   const trace = (c: Awaited<ReturnType<typeof converse>>, dbReceipt?: unknown): Trace => ({
