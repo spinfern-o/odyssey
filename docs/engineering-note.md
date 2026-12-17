@@ -120,8 +120,13 @@ mock model and need no credentials.
 ## Open items
 
 - **Groq free tier.** 8000 tokens per minute for `openai/gpt-oss-120b` means long or repeated turns can answer 429 (twice in the live run, both recovered). The fallback only helps before a tool ran; after that the turn stops with `stoppedBy: 'error'`. Gemini's free-tier limits were not exercised beyond one answer.
-- **Browser smoke of the panel.** Not done; the panel was only exercised over HTTP through the Vite proxy. Three checks are
-  left by hand: the Harbor delivery fee shows 250, a cancel adds an event, and two tabs produce a `STALE_VERSION`.
+- **Browser smoke of the panel.** Done 2026-12-16 at 1280 px, both restaurants: settings load, save, invalid timezone and
+  empty hours refused, two-operator `STALE_VERSION` with reload; accept, complete, cancel and filter on orders; assistant
+  clarification, proposal and confirm, a stale proposal shown as `PROPOSAL_CONFLICT`, and the injected customer note refused.
+  It found four panel bugs, fixed in the same change: validation errors hid the field-level reason the API sends; seeded order
+  ids all showed as `00000005` (the list showed the shared prefix, now the tail); a closed day pre-filled invented 09:00-17:00
+  hours (now blank, so ticking a day needs real times); the assistant answered in Markdown that the plain-text panel showed
+  raw (the prompt now asks for plain text, keeping the no-HTML rule).
 
 - **Smaller duplicates left on purpose.** Money, HH:MM and weekday formatting exist in `apps/web/src/format.ts` and in `apps/api`
   (cross-referenced by comments); the default model ids are repeated in prose in the README and this note (the code constants

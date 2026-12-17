@@ -30,6 +30,11 @@ export function clockToMinutes(text: string): number | null {
   return Number(match[2]) < 60 && total <= 1440 ? total : null;
 }
 
+/** Short id for display: the tail, since ids can share a prefix (the seeded ones do) and the tail is what differs. */
+export function shortId(id: string): string {
+  return id.slice(-8);
+}
+
 export function formatTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
