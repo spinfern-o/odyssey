@@ -5,8 +5,8 @@ import { orderEvents, proposals, restaurantSettings } from '../src/db/schema';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { getOrder } from '../src/domain/orders.read';
-import { proposeOrderAction, proposeSettingsChange } from '../src/domain/propose';
-import { proposalPayloadSchema, proposalViewSchema } from '../src/domain/schemas';
+import { PROPOSAL_TTL_MS, proposeOrderAction, proposeSettingsChange } from '../src/domain/propose';
+import { MAX_CENTS, proposalPayloadSchema, proposalViewSchema } from '../src/domain/schemas';
 import type { ProposalView } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
@@ -41,7 +41,7 @@ test('unconfirmed proposal changes nothing', async () => {
   const before = await settings();
   const view = await proposeFee();
   expect(view).toMatchObject({ kind: 'settings_patch', status: 'pending' });
-  expect(view.expiresAt).toBe(new Date(Date.parse(OPEN_INSTANT) + 10 * 60_000).toISOString());
+  expect(view.expiresAt).toBe(new Date(Date.parse(OPEN_INSTANT) + PROPOSAL_TTL_MS).toISOString());
   expect(await settings()).toEqual(before);
   expect(before.version).toBe(1);
 });
@@ -164,7 +164,7 @@ test('stale proposal conflicts and is recorded', async () => {
 
 test('expired proposal', async () => {
   const view = await proposeFee();
-  clock.set(new Date(Date.parse(OPEN_INSTANT) + 11 * 60_000).toISOString());
+  clock.set(pastExpiry().toISOString());
   const res = await confirm(view.id);
   expect(res.status).toBe(410);
   expect(err(res.body).code).toBe('PROPOSAL_EXPIRED');
@@ -206,18 +206,41 @@ test('invalid transition rejected at propose time', async () => {
 });
 
 const displaysOf = (view: ProposalView) => (view.preview.kind === 'settings_patch' ? view.preview.changes.map((c) => c.display) : []);
-const minutesLater = (m: number) => new Date(Date.parse(OPEN_INSTANT) + m * 60_000);
-async function rawProposal(kind: 'settings_patch' | 'order_action', payload: unknown, targetOrderId: string | null = null): Promise<string> {
+const at = (ms: number) => new Date(Date.parse(OPEN_INSTANT) + ms);
+const pastExpiry = () => at(PROPOSAL_TTL_MS + 60_000);
+async function rawProposal(
+  kind: 'settings_patch' | 'order_action',
+  payload: unknown,
+  targetOrderId: string | null = null,
+  extra: { status?: 'applied'; outcome?: unknown } = {},
+): Promise<string> {
   const [row] = await db
     .insert(proposals)
-    .values({ restaurantId: h.restaurantId, kind, targetOrderId, payload, observedVersion: 1, createdAt: minutesLater(0), expiresAt: minutesLater(10) })
+    .values({ restaurantId: h.restaurantId, kind, targetOrderId, payload, observedVersion: 1, createdAt: at(0), expiresAt: at(PROPOSAL_TTL_MS), ...extra })
     .returning({ id: proposals.id });
   if (!row) throw new Error('insert failed');
   return row.id;
 }
+const targets = async () => ({
+  settings: await settings(),
+  pending: await getOrder(db, ctx, h.orders.pending),
+  accepted: await getOrder(db, ctx, h.orders.accepted),
+});
+/** 409 PROPOSAL_CONFLICT, the row persisted as conflicted, and settings and orders keep state and version. */
+async function expectConflictedUntouched(id: string): Promise<void> {
+  const before = await targets();
+  const res = await confirm(id);
+  expect(res.status).toBe(409);
+  expect(err(res.body).code).toBe('PROPOSAL_CONFLICT');
+  const row = await proposalRow(id);
+  expect(row?.status).toBe('conflicted');
+  expect(row?.resolvedAt?.toISOString()).toBe(new Date(OPEN_INSTANT).toISOString());
+  expect(await targets()).toEqual(before);
+}
+const cancelPending = { kind: 'order_action', orderId: h.orders.pending, action: 'cancel', fromStatus: 'pending', toStatus: 'cancelled' } as const;
 
 test('euro formatting is exact', async () => {
-  const view = await proposeSettingsChange(db, ctx, clock.now, { deliveryFeeCents: 0, deliveryMinCents: 5, pickupMinCents: 100_000 });
+  const view = await proposeSettingsChange(db, ctx, clock.now, { deliveryFeeCents: 0, deliveryMinCents: 5, pickupMinCents: MAX_CENTS });
   expect(displaysOf(view)).toEqual([
     'Pickup minimum: €0.00 → €1000.00',
     'Delivery minimum: €15.00 → €0.05',
@@ -249,54 +272,64 @@ test('hours preview shows closed days and 24:00', async () => {
   expect(displaysOf(view)).toEqual(['Opening hours: Mon 11:00–22:00 → closed; Tue 11:00–22:00 → 11:00–24:00']);
 });
 
-test('inconsistent payloads are rejected and never applied', async () => {
-  expect(proposalPayloadSchema.safeParse({ kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: {} }).success).toBe(false);
-  expect(
-    proposalPayloadSchema.safeParse({ kind: 'order_action', orderId: h.orders.pending, action: 'cancel', fromStatus: 'pending', toStatus: 'completed' }).success,
-  ).toBe(false);
-
-  const missingBefore = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: {} });
-  const res = await confirm(missingBefore);
-  expect(res.status).toBe(409);
-  expect(err(res.body).code).toBe('PROPOSAL_CONFLICT');
-  expect((await proposalRow(missingBefore))?.status).toBe('conflicted');
-
-  // A well-formed settings payload on a row of the other kind.
-  const wrongKind = await rawProposal(
-    'order_action',
-    { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: { deliveryFeeCents: 250 } },
-    h.orders.pending,
-  );
-  expect((await confirm(wrongKind)).status).toBe(409);
-  // An order action whose row targets a different order.
-  const wrongTarget = await rawProposal(
-    'order_action',
-    { kind: 'order_action', orderId: h.orders.pending, action: 'cancel', fromStatus: 'pending', toStatus: 'cancelled' },
-    h.orders.accepted,
-  );
-  expect((await confirm(wrongTarget)).status).toBe(409);
-
-  expect(await settings()).toMatchObject({ deliveryFeeCents: 250, version: 1 });
-  expect(await getOrder(db, ctx, h.orders.pending)).toMatchObject({ status: 'pending', version: 1 });
+test('payload whose before and patch fields differ is never applied', async () => {
+  const payload = { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: {} };
+  expect(proposalPayloadSchema.safeParse(payload).success).toBe(false);
+  await expectConflictedUntouched(await rawProposal('settings_patch', payload));
 });
 
-test('corrupt payload conflicts instead of failing', async () => {
-  const id = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: 100_001 }, before: { deliveryFeeCents: 250 } });
+test('payload whose toStatus does not follow from the action is never applied', async () => {
+  const payload = { ...cancelPending, toStatus: 'completed' };
+  expect(proposalPayloadSchema.safeParse(payload).success).toBe(false);
+  await expectConflictedUntouched(await rawProposal('order_action', payload, h.orders.pending));
+});
+
+test('settings payload on an order_action row is never applied', async () => {
+  const payload = { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: { deliveryFeeCents: 250 } };
+  await expectConflictedUntouched(await rawProposal('order_action', payload, h.orders.pending));
+});
+
+test('order action whose row targets another order is never applied', async () => {
+  await expectConflictedUntouched(await rawProposal('order_action', cancelPending, h.orders.accepted));
+});
+
+test('corrupt settings payload conflicts instead of failing', async () => {
+  const id = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: MAX_CENTS + 1 }, before: { deliveryFeeCents: 250 } });
   const read = await call(app, h.token, 'GET', `/proposals/${id}`);
   expect(read.status).toBe(409);
   expect(err(read.body).code).toBe('PROPOSAL_CONFLICT');
+  await expectConflictedUntouched(id);
+});
+
+test('corrupt order_action payload conflicts instead of failing', async () => {
+  const id = await rawProposal('order_action', { ...cancelPending, action: 'refund' }, h.orders.pending);
+  expect((await call(app, h.token, 'GET', `/proposals/${id}`)).status).toBe(409);
+  await expectConflictedUntouched(id);
+});
+
+test('order action recorded against a different live status is never applied', async () => {
+  // Self-consistent (accepted --cancel--> cancelled) at the order's version, but the order is pending.
+  const id = await rawProposal('order_action', { ...cancelPending, fromStatus: 'accepted' }, h.orders.pending);
+  await expectConflictedUntouched(id);
+});
+
+test('replaying an applied proposal with an unreadable outcome is a conflict, not a crash', async () => {
+  const id = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: { deliveryFeeCents: 250 } }, null, {
+    status: 'applied',
+    outcome: { version: 'two' },
+  });
+  const before = await targets();
   const res = await confirm(id);
   expect(res.status).toBe(409);
   expect(err(res.body).code).toBe('PROPOSAL_CONFLICT');
-  const row = await proposalRow(id);
-  expect(row?.status).toBe('conflicted');
-  expect(row?.resolvedAt?.toISOString()).toBe(new Date(OPEN_INSTANT).toISOString());
-  expect((await settings()).deliveryFeeCents).toBe(250);
+  // It was applied once; the record stays applied and nothing is applied again.
+  expect((await proposalRow(id))?.status).toBe('applied');
+  expect(await targets()).toEqual(before);
 });
 
 test('read reports expired past expiresAt without writing', async () => {
   const view = await proposeFee();
-  clock.set(minutesLater(11).toISOString());
+  clock.set(pastExpiry().toISOString());
   const res = await call(app, h.token, 'GET', `/proposals/${view.id}`);
   expect(res.status).toBe(200);
   expect(proposalViewSchema.parse(res.body).status).toBe('expired');

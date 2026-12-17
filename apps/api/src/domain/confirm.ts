@@ -43,7 +43,11 @@ export function confirmProposal(db: Db, ctx: TenantContext, clock: Clock, propos
       .where(scoped)
       .for('update');
     if (!row) throw new DomainError('NOT_FOUND', 'Proposal not found');
-    if (row.status === 'applied') return { status: row.status, receipt: proposalReceiptSchema.parse(row.outcome) };
+    if (row.status === 'applied') {
+      // Already applied once; an unreadable stored receipt is reported, never re-applied or rewritten.
+      const stored = proposalReceiptSchema.safeParse(row.outcome);
+      return stored.success ? { status: row.status, receipt: stored.data } : { status: 'conflicted' };
+    }
     if (row.status !== 'pending') return { status: row.status };
 
     const now = clock();
@@ -64,11 +68,15 @@ export function confirmProposal(db: Db, ctx: TenantContext, clock: Clock, propos
     let receipt: ProposalReceipt;
     try {
       // tx.transaction is a savepoint (inTx on a Tx is not): a refused write rolls back alone.
-      receipt = await tx.transaction<ProposalReceipt>(async (inner) =>
-        payload.kind === 'settings_patch'
-          ? patchSettings(inner, ctx, { expectedVersion, patch: payload.patch })
-          : actOnOrder(inner, ctx, clock, { orderId: payload.orderId, action: payload.action, expectedVersion, actor: 'operator', proposalId }),
-      );
+      receipt = await tx.transaction<ProposalReceipt>(async (inner) => {
+        if (payload.kind === 'settings_patch') return patchSettings(inner, ctx, { expectedVersion, patch: payload.patch });
+        const applied = await actOnOrder(inner, ctx, clock, { orderId: payload.orderId, action: payload.action, expectedVersion, actor: 'operator', proposalId });
+        // The operator approved fromStatus -> toStatus; a different live transition rolls the savepoint back.
+        if (applied.fromStatus !== payload.fromStatus || applied.toStatus !== payload.toStatus) {
+          throw new DomainError('INVALID_TRANSITION', 'The order is not in the status this proposal was made for');
+        }
+        return applied;
+      });
     } catch (e) {
       if (!(e instanceof DomainError) || !CONFLICTS.has(e.code)) throw e;
       await resolve({ status: 'conflicted' });

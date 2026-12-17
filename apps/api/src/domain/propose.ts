@@ -13,7 +13,7 @@ import type { TenantContext } from './tenant';
 
 // Propose only records a pending change; it never writes settings or orders. Confirmation lives in confirm.ts.
 
-const TTL_MS = 10 * 60_000;
+export const PROPOSAL_TTL_MS = 10 * 60_000;
 
 const LABELS: Record<SettingsField, string> = {
   acceptingOrders: 'Accepting orders',
@@ -122,7 +122,7 @@ async function insertProposal(
       payload: input.payload,
       observedVersion: input.observedVersion,
       createdAt: now,
-      expiresAt: new Date(now.getTime() + TTL_MS),
+      expiresAt: new Date(now.getTime() + PROPOSAL_TTL_MS),
     })
     .returning(viewColumns);
   if (!row) throw new DomainError('INTERNAL', 'Proposal insert returned no row');

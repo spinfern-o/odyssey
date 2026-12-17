@@ -20,7 +20,7 @@ import { nextStatus } from './lifecycle';
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
 // Money inputs are capped so 50 lines x 99 x max price + max fee stays inside int32 totals.
-const MAX_CENTS = 100_000;
+export const MAX_CENTS = 100_000;
 const cappedCents = (s: z.ZodInt) => s.min(0).max(MAX_CENTS);
 // Postgres text cannot hold NUL; reject it as a validation error instead of a 500.
 const noNul = (s: z.ZodString) => s.refine((v) => !v.includes('\u0000'), { error: 'NUL bytes are not allowed' });
