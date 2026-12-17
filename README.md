@@ -1,1 +1,145 @@
-# odyssey
+# Ody: ordering backend and operations assistant
+
+A tenant-isolated restaurant ordering API (Hono on a local Cloudflare Worker, PostgreSQL, Drizzle) and an operations
+assistant that diagnoses problems and proposes changes. An operator must confirm every proposal before anything is
+written. A small React panel sits on the generated API client. The assignment is in `docs/assignment.md`, the design in
+`docs/superpowers/specs/`, the plan in `docs/superpowers/plans/`, decisions and limitations in `docs/engineering-note.md`.
+
+## Prerequisites
+
+- Node 24 or newer (`engines.node` is `>=24`; developed on 24.22.3). `.npmrc` sets `engine-strict=true`.
+- pnpm 12.29.0 (`packageManager` in `package.json`; enable it with `corepack enable`).
+- Docker, for PostgreSQL 17 (`compose.yaml`).
+- `jq` for the curl examples below (optional).
+
+## Setup
+
+```bash
+pnpm install --frozen-lockfile
+cp apps/api/.dev.vars.example apps/api/.dev.vars   # local, git-ignored; see "Environment"
+pnpm db:setup    # starts Postgres (docker compose), migrates and seeds the dev database `ody`
+```
+
+`pnpm db:setup` is safe to repeat: it seeds only an empty database. `pnpm db:reset` empties every table of the dev
+database and reseeds it, so the result is the same every time. Both refuse any database that is not `ody` on a
+loopback host (`localhost`, `127.0.0.1`, `[::1]`); `db:reset` also refuses the test database `ody_test` and checks
+`current_database()` before it deletes anything. The container publishes Postgres on `127.0.0.1:54329` only.
+
+## Run
+
+```bash
+pnpm --filter api dev    # Worker on http://localhost:8787 (wrangler dev)
+pnpm --filter web dev    # panel on http://localhost:5173
+```
+
+The API port is defined once, in `apps/api/wrangler.jsonc` (`dev.port`). The web dev server reads it from there and
+proxies `/api/...` to the Worker with the prefix removed, so the browser only ever talks to one origin. Paths such as
+`/apifoo` are not proxied. The panel has a tenant picker (Harbor, Sakura), Settings, Orders and Assistant tabs.
+
+## Test and check
+
+```bash
+pnpm test         # API integration tests on real PostgreSQL, database `ody_test`; no model credentials needed
+pnpm check        # typecheck + lint + contracts (regenerate and diff openapi.json and the Orval client) + tests
+pnpm smoke        # boots `wrangler dev` and checks GET /ready (needs apps/api/.dev.vars)
+```
+
+Tests use their own database, `ody_test`, created by `docker/init.sql`. `testDb()` refuses any other name, any
+non-loopback host and any URL with a query or fragment. `resetDb` checks `current_database()` again before truncating.
+Time is a controllable clock in tests. Agent tests use a scripted mock model (`apps/api/tests/scripted-model.ts`), so
+they are deterministic and assert database state, never wording.
+
+## Real-model evaluation
+
+```bash
+pnpm eval
+```
+
+Needs `ANTHROPIC_API_KEY` (process environment or `apps/api/.dev.vars`; the script never prints either). It resets the
+dev database `ody` only, then runs four cases with the real model through `runTurn` and `confirmProposal`:
+
+| Case | Passes when (checked in the database and recorded steps, never in the wording) |
+| --- | --- |
+| diagnosis (Sakura) | a successful diagnose step lists the real blocker `MODE_DISABLED` |
+| confirmed mutation (Harbor) | one proposal; settings unchanged until confirm; after confirm exactly `deliveryMinCents` 2000 and `deliveryFeeCents` 350 changed, pickup and every other field unchanged, one new settings version |
+| clarification (Harbor, "make delivery €20") | 0 proposals created, settings unchanged |
+| tool failure (closed DB client) | every step failed with the generic message, no proposal, settings unchanged |
+
+It prints PASS or FAIL per case and writes `traces/diagnosis.json`, `traces/confirmed-mutation.json` and
+`traces/clarification-or-failure.json`: `{ model, startedAt, durationMs, messages, result, dbReceipt }`, passed through
+`redact` (demo tokens, the API key, every `phone` value and phone-shaped text become `[REDACTED]`; a test asserts it).
+To read a trace: `result.steps` is every tool call with its input and exact output; `result.proposals` is what the
+database holds; `dbReceipt` shows settings before and after and the confirm result.
+
+## Environment
+
+| Variable | Used by | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | Worker, `db:setup`, `db:reset`, `eval` | `postgres://ody:ody@localhost:54329/ody` (dev DB, loopback only) |
+| `TEST_DATABASE_URL` | tests | `postgres://ody:ody@localhost:54329/ody_test` (must be `ody_test`, loopback only) |
+| `ANTHROPIC_API_KEY` | Worker assistant route, `eval` | none; required for the assistant and `eval` |
+| `ODY_MODEL` | Worker, `eval` | blank: `DEFAULT_MODEL_ID` in `apps/api/src/agent/limits.ts` |
+
+`apps/api/.dev.vars` is the file wrangler loads; `.dev.vars.example` lists the names. It is git-ignored: never commit a
+key. The default model id has not been run against the provider yet (see Unfinished work).
+
+## Demo tokens
+
+Two public demo bearer tokens map server-side to one restaurant each: `demo-harbor` (Harbor Pizza, Amsterdam) and
+`demo-sakura` (Sakura Ramen, London). They are seed data by assignment, not secrets. A restaurant id sent by a client
+is never trusted.
+
+## API examples
+
+Ordering needs the restaurant to be open at "now + preparation time" (Harbor: Sun-Thu 11:00-22:00, Fri and Sat
+17:00-02:00 Amsterdam time; Sakura: Tue-Sun 11:00-21:00 London time), otherwise a quote answers `INELIGIBLE` with the
+reason codes. To try the flow at any hour, open Harbor all week first (it is an ordinary versioned settings update):
+
+```bash
+API=http://localhost:8787; H='Authorization: Bearer demo-harbor'; SAKURA='Authorization: Bearer demo-sakura'; J='Content-Type: application/json'
+curl -s $API/settings -H "$H" | jq .version        # 1 on a fresh seed
+HOURS=$(jq -nc '[range(0;7)|{weekday:.,opensMin:0,closesMin:1439}]')
+curl -s -X PATCH $API/settings -H "$H" -H "$J" -d "{\"expectedVersion\":1,\"patch\":{\"hours\":$HOURS}}" | jq .version
+```
+
+Quote, order (retry-safe), then an action (Anna and Margherita come from the seed):
+
+```bash
+CUSTOMER=00000003-0000-4000-8000-000000000001; ITEM=00000002-0000-4000-8000-000000000001
+QUOTE=$(curl -s -X POST $API/quotes -H "$H" -H "$J" \
+  -d "{\"customerId\":\"$CUSTOMER\",\"mode\":\"delivery\",\"items\":[{\"menuItemId\":\"$ITEM\",\"quantity\":2}]}" | jq -r .id)
+# Same Idempotency-Key, same quote: the same order again. Same key, different input: 409 IDEMPOTENCY_CONFLICT.
+curl -s -X POST $API/orders -H "$H" -H "$J" -H 'Idempotency-Key: demo-order-1' -d "{\"quoteId\":\"$QUOTE\"}" | tee /tmp/order.json | jq -c '[.id,.status,.version]'
+ORDER=$(jq -r .id /tmp/order.json)
+curl -s -X POST $API/orders/$ORDER/actions -H "$H" -H "$J" -d '{"action":"cancel","expectedVersion":1}' | jq .
+curl -s -X POST $API/orders/$ORDER/actions -H "$H" -H "$J" -d '{"action":"cancel","expectedVersion":1}' | jq .error.code   # STALE_VERSION: the order moved
+curl -s $API/orders/$ORDER -H "$SAKURA" | jq .error.code                                     # NOT_FOUND: other tenant
+```
+
+The assistant turn and the operator's confirmation (needs `ANTHROPIC_API_KEY`; the model may answer differently each
+time, so read the proposal before you confirm it):
+
+```bash
+curl -s -X POST $API/assistant/turn -H "$H" -H "$J" \
+  -d '{"messages":[{"role":"user","content":"Set the delivery minimum to €20 and the fee to €3.50. Leave pickup unchanged."}]}' | tee /tmp/turn.json | jq '.reply, .steps, .proposals'
+PROPOSAL=$(jq -r '.proposals[0].id' /tmp/turn.json)
+curl -s $API/proposals/$PROPOSAL -H "$H" | jq .preview          # exactly what confirm will apply
+curl -s -X POST $API/proposals/$PROPOSAL/confirm -H "$H" | jq .  # the only route that writes a proposal; replaying it applies nothing twice
+```
+
+The full route list, with schemas, is in `apps/api/openapi.json` (generated by `pnpm --filter api emit-openapi`).
+
+## Layout
+
+`apps/api` (domain rules in `src/domain`, HTTP in `src/http`, the assistant in `src/agent`, schema and seed in
+`src/db`, scripts in `scripts`), `apps/web` (panel plus the generated client in `src/generated`), `traces/` (written by
+`pnpm eval`), `docs/`.
+
+## Unfinished work and limitations
+
+- **Live evidence.** `pnpm eval` has not been run against a real model in this checkout unless `traces/` contains the
+  three JSON files. Until then the tested model is "not yet run live" and `claude-sonnet-5-5` is only the default id.
+  The scripted plumbing of the eval is tested (`apps/api/tests/eval.test.ts`).
+- **Browser smoke of the panel** (Harbor fee, cancel adds an event, two-tab STALE_VERSION) has not been done by hand; the
+  panel was only exercised over HTTP through the Vite proxy.
+- Everything else is listed, with reasons, in "Known limitations" in `docs/engineering-note.md`.
