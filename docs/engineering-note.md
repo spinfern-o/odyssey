@@ -53,6 +53,7 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
   The Anthropic provider 4.x implements the V4 model spec, so Task 8 should use `MockLanguageModelV4`.
 - `wrangler dev` smoke (`pnpm smoke`) proves the Worker path with `nodejs_compat` and postgres.js.
 - Audit fix round (2026-12-16): one stored-proposal decoder for reads and confirm (corrupt or mismatched rows → 409 / persisted `conflicted`), per-weekday hours previews, expiry derived on GET; DB bound to loopback; `resetDb` checks `current_database()` = `ody_test`; settings read in one statement; the in-flight-submit test drives real `POST /orders` vs `PATCH /settings` (fails if submit's `FOR SHARE` is removed).
+- Fix round 2 (2026-12-16): confirm refuses a live transition other than the stored fromStatus→toStatus and an unreadable applied receipt (409); test DB guard also requires a loopback host and no query/fragment; boundary test lints in memory; SSOT pass (WEEKDAY_NAMES, isExpired, QUOTE_TTL_MS in lib/ttl.ts, MAX_CENTS, PROPOSAL_TTL_MS).
 
 ## Known limitations
 
