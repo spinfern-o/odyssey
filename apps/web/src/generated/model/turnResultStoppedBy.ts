@@ -10,6 +10,7 @@ export type TurnResultStoppedBy = typeof TurnResultStoppedBy[keyof typeof TurnRe
 
 export const TurnResultStoppedBy = {
   model: 'model',
+  empty: 'empty',
   step_limit: 'step_limit',
   tool_limit: 'tool_limit',
   timeout: 'timeout',

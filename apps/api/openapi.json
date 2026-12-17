@@ -1158,6 +1158,7 @@
             "type": "string",
             "enum": [
               "model",
+              "empty",
               "step_limit",
               "tool_limit",
               "timeout",
@@ -1218,7 +1219,9 @@
                             "INTERNAL",
                             "TOOL_LIMIT",
                             "UNKNOWN_TOOL",
-                            "INVALID_TOOL_INPUT"
+                            "INVALID_TOOL_INPUT",
+                            "STEPS_TRUNCATED",
+                            "ABORTED"
                           ]
                         },
                         "message": {
