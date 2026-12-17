@@ -1,11 +1,12 @@
 // First: loading the app installs zod's .openapi() before any domain schema is created.
 import '../src/app';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
 import { createDb } from '../src/db/client';
+import type { Db } from '../src/db/client';
 import { SEED } from '../src/db/seed';
 import { DEMO_TOKENS, EXPECTED_SETTINGS_CHANGE, runEval } from '../scripts/eval-run';
 import { fixedClock, OPEN_INSTANT, resetDb, testDb, testUrl } from './helpers';
@@ -38,15 +39,17 @@ function script(overrides: { mutation?: Script; clarification?: Script } = {}): 
   ];
 }
 
-async function run(s: Script) {
+async function run(s: Script, closedDb?: () => Promise<Db>) {
   const sm = scriptedModel(s);
-  const verdicts = await runEval({
+  const { verdicts, tracesWritten } = await runEval({
     db,
-    closedDb: async () => {
-      const closed = createDb(testUrl(), { max: 1 });
-      await closed.close();
-      return closed.db;
-    },
+    closedDb:
+      closedDb ??
+      (async () => {
+        const closed = createDb(testUrl(), { max: 1 });
+        await closed.close();
+        return closed.db;
+      }),
     reset: () => resetDb(db),
     model: sm.model,
     modelId: 'scripted-model',
@@ -54,15 +57,15 @@ async function run(s: Script) {
     outDir,
     secrets: DEMO_TOKENS,
   });
-  return Object.fromEntries(verdicts.map((v) => [v.name, v.pass]));
+  return Object.assign(Object.fromEntries(verdicts.map((v) => [v.name, v.pass])), { tracesWritten });
 }
 
 const readTrace = async (file: string): Promise<unknown> => new Response(await readFile(join(outDir, file), 'utf8')).json();
 const traceBase = z.object({ model: z.string(), startedAt: z.string(), durationMs: z.number(), messages: z.array(z.unknown()), result: z.object({ steps: z.array(z.unknown()) }) });
 
 test('scripted run: all four cases pass and the three trace files are written', async () => {
-  expect(await run(script())).toEqual({ diagnosis: true, 'confirmed mutation': true, clarification: true, 'tool failure': true });
-  expect((await readdir(outDir)).sort()).toEqual(['clarification-or-failure.json', 'confirmed-mutation.json', 'diagnosis.json']);
+  expect(await run(script())).toEqual({ diagnosis: true, 'confirmed mutation': true, clarification: true, 'tool failure': true, tracesWritten: true });
+  expect((await readdir(outDir)).sort()).toEqual(['.gitkeep', 'clarification-or-failure.json', 'confirmed-mutation.json', 'diagnosis.json']);
   const diagnosis = traceBase.parse(await readTrace('diagnosis.json'));
   expect(diagnosis.model).toBe('scripted-model');
   expect(diagnosis.result.steps).toHaveLength(1);
@@ -101,4 +104,28 @@ test('a model that never calls a tool fails the diagnosis case', async () => {
   const s = script();
   s.splice(0, 2, { text: 'No idea.' });
   expect((await run(s))['diagnosis']).toBe(false);
+});
+
+const stagingLeftovers = async () => (await readdir(dirname(outDir))).filter((n) => n.startsWith(`.${basename(outDir)}-staging-`));
+
+test('a successful run replaces stale files and stamps one runId on every trace', async () => {
+  await writeFile(join(outDir, 'stale.json'), '{}');
+  expect((await run(script())).tracesWritten).toBe(true);
+  expect((await readdir(outDir)).sort()).toEqual(['.gitkeep', 'clarification-or-failure.json', 'confirmed-mutation.json', 'diagnosis.json']);
+  const ids = new Set<string>();
+  for (const file of ['diagnosis.json', 'confirmed-mutation.json']) ids.add(z.object({ runId: z.string().min(1) }).parse(await readTrace(file)).runId);
+  const third = z.object({ clarification: z.object({ runId: z.string() }), failure: z.object({ runId: z.string() }) }).parse(await readTrace('clarification-or-failure.json'));
+  ids.add(third.clarification.runId).add(third.failure.runId);
+  expect(ids.size).toBe(1);
+  expect(await stagingLeftovers()).toEqual([]);
+});
+
+test('a case that throws leaves the existing traces untouched and no staging directory', async () => {
+  await writeFile(join(outDir, 'diagnosis.json'), '{"old":true}');
+  const outcome = await run(script(), () => Promise.reject(new Error('cannot open a closed handle')));
+  expect(outcome['tracesWritten']).toBe(false);
+  expect(outcome['tool failure']).toBe(false);
+  expect(await readdir(outDir)).toEqual(['diagnosis.json']);
+  expect(await readFile(join(outDir, 'diagnosis.json'), 'utf8')).toBe('{"old":true}');
+  expect(await stagingLeftovers()).toEqual([]);
 });

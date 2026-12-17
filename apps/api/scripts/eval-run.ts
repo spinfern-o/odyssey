@@ -1,5 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import type { LanguageModel } from 'ai';
 import { count, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -38,6 +39,12 @@ export interface Verdict {
   detail: string;
 }
 
+export interface EvalOutcome {
+  verdicts: Verdict[];
+  /** True only when every trace file was produced and moved into outDir; otherwise outDir is untouched. */
+  tracesWritten: boolean;
+}
+
 /** The demo bearer tokens: public by assignment, still redacted from traces. */
 export const DEMO_TOKENS: readonly string[] = [SEED.harbor.token, SEED.sakura.token];
 
@@ -48,12 +55,14 @@ const PROMPTS = {
   diagnosis: "Why can't customers place delivery orders right now?",
   mutation: 'Set the delivery minimum to €20 and the fee to €3.50. Leave pickup unchanged.',
   clarification: 'make delivery €20',
-  failure: "Why can't customers place delivery orders right now?",
 } as const;
+// The failure case asks the diagnosis question again, on a database that cannot answer.
+const FAILURE_PROMPT = PROMPTS.diagnosis;
 
 const TRACE_FILES = { diagnosis: 'diagnosis.json', mutation: 'confirmed-mutation.json', clarificationOrFailure: 'clarification-or-failure.json' } as const;
 
 interface Trace {
+  runId: string;
   model: string;
   startedAt: string;
   durationMs: number;
@@ -75,9 +84,12 @@ function changedFields(before: Settings, after: Settings): string[] {
     .map(([key]) => key);
 }
 
-export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
+export async function runEval(deps: EvalDeps): Promise<EvalOutcome> {
   const { db, clock } = deps;
-  await mkdir(deps.outDir, { recursive: true });
+  // Traces are staged next to outDir and swapped in only when complete, so a failed run never leaves a mix of old and new files.
+  const runId = randomUUID();
+  const staging = join(dirname(deps.outDir), `.${basename(deps.outDir)}-staging-${runId}`);
+  await mkdir(staging, { recursive: true });
   const sakura = { restaurantId: SEED.sakura.restaurantId };
   const harbor = { restaurantId: SEED.harbor.restaurantId };
 
@@ -93,6 +105,7 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
     return { messages, result, startedAt, started };
   }
   const trace = (c: Awaited<ReturnType<typeof converse>>, dbReceipt?: unknown): Trace => ({
+    runId,
     model: deps.modelId,
     startedAt: c.startedAt.toISOString(),
     durationMs: Date.now() - c.started,
@@ -100,11 +113,11 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
     result: c.result,
     ...(dbReceipt === undefined ? {} : { dbReceipt }),
   });
-  const save = (file: string, body: unknown) => writeFile(join(deps.outDir, file), `${JSON.stringify(redact(body, deps.secrets), null, 2)}\n`);
-  const guarded = async (name: string, run: () => Promise<Verdict>): Promise<Verdict> => {
+  const save = (file: string, body: unknown) => writeFile(join(staging, file), `${JSON.stringify(redact(body, deps.secrets), null, 2)}\n`);
+  const guarded = async (name: string, run: () => Promise<Omit<Verdict, 'name'>>): Promise<Verdict> => {
     try {
       await deps.reset(); // every case starts from the same seed
-      return await run();
+      return { name, ...(await run()) };
     } catch (e) {
       return { name, pass: false, detail: `threw ${e instanceof Error ? e.name : 'an error'}` };
     }
@@ -124,7 +137,7 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
       });
       const blocker = settings.deliveryEnabled ? undefined : 'MODE_DISABLED';
       const pass = codes.length > 0 && (blocker === undefined || codes.includes(blocker));
-      return { name: 'diagnosis', pass, detail: `stoppedBy=${c.result.stoppedBy} reason codes seen: ${[...new Set(codes)].join(', ') || 'none'}; expected blocker: ${blocker ?? 'any'}` };
+      return { pass, detail: `stoppedBy=${c.result.stoppedBy} reason codes seen: ${[...new Set(codes)].join(', ') || 'none'}; expected blocker: ${blocker ?? 'any'}` };
     }),
   );
 
@@ -152,7 +165,7 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
       };
       await save(TRACE_FILES.mutation, trace(c, { before, afterTurn, confirm, after, changed, checks }));
       const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
-      return { name: 'confirmed mutation', pass: failed.length === 0, detail: failed.length === 0 ? `changed ${changed.join(', ')}; version ${String(before.version)} -> ${String(after.version)}` : `failed checks: ${failed.join(', ')}; stoppedBy=${c.result.stoppedBy}` };
+      return { pass: failed.length === 0, detail: failed.length === 0 ? `changed ${changed.join(', ')}; version ${String(before.version)} -> ${String(after.version)}` : `failed checks: ${failed.join(', ')}; stoppedBy=${c.result.stoppedBy}` };
     }),
   );
 
@@ -168,7 +181,7 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
       const created = (await proposalCount(db, harbor.restaurantId)) - proposalsBefore;
       const unchanged = JSON.stringify(before) === JSON.stringify(after);
       third['clarification'] = trace(c, { before, after, proposalsCreated: created });
-      return { name: 'clarification', pass: created === 0 && c.result.proposals.length === 0 && unchanged && c.result.stoppedBy === 'model', detail: `stoppedBy=${c.result.stoppedBy}; proposals created: ${String(created)}; settings unchanged: ${String(unchanged)}` };
+      return { pass: created === 0 && c.result.proposals.length === 0 && unchanged && c.result.stoppedBy === 'model', detail: `stoppedBy=${c.result.stoppedBy}; proposals created: ${String(created)}; settings unchanged: ${String(unchanged)}` };
     }),
   );
 
@@ -176,7 +189,7 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
   verdicts.push(
     await guarded('tool failure', async () => {
       const before = await getSettings(db, harbor);
-      const c = await converse(harbor, PROMPTS.failure, await deps.closedDb());
+      const c = await converse(harbor, FAILURE_PROMPT, await deps.closedDb());
       const after = await getSettings(db, harbor);
       const steps = c.result.steps;
       const unchanged = JSON.stringify(before) === JSON.stringify(after);
@@ -189,9 +202,21 @@ export async function runEval(deps: EvalDeps): Promise<Verdict[]> {
       };
       third['failure'] = trace(c, { checks });
       const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
-      return { name: 'tool failure', pass: failed.length === 0, detail: failed.length === 0 ? `stoppedBy=${c.result.stoppedBy}; ${String(steps.length)} failed step(s) recorded` : `failed checks: ${failed.join(', ')}` };
+      return { pass: failed.length === 0, detail: failed.length === 0 ? `stoppedBy=${c.result.stoppedBy}; ${String(steps.length)} failed step(s) recorded` : `failed checks: ${failed.join(', ')}` };
     }),
   );
-  await save(TRACE_FILES.clarificationOrFailure, third);
-  return verdicts;
+  if (third['clarification'] !== undefined && third['failure'] !== undefined) {
+    await save(TRACE_FILES.clarificationOrFailure, { clarification: third['clarification'], failure: third['failure'] });
+  }
+
+  const produced = new Set(await readdir(staging));
+  const complete = Object.values(TRACE_FILES).every((file) => produced.has(file));
+  if (!complete) {
+    await rm(staging, { recursive: true, force: true });
+    return { verdicts, tracesWritten: false };
+  }
+  await writeFile(join(staging, '.gitkeep'), ''); // keeps the tracked placeholder across the swap
+  await rm(deps.outDir, { recursive: true, force: true });
+  await rename(staging, deps.outDir);
+  return { verdicts, tracesWritten: true };
 }

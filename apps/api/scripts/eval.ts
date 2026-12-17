@@ -24,7 +24,7 @@ const url = devDbUrl();
 const modelId = resolveModelId(process.env['ODY_MODEL']);
 const { db, close } = createDb(url, { max: 4 });
 try {
-  const verdicts = await runEval({
+  const { verdicts, tracesWritten } = await runEval({
     db,
     closedDb: async () => {
       const closed = createDb(url, { max: 1 });
@@ -39,8 +39,8 @@ try {
     secrets: [...DEMO_TOKENS, apiKey],
   });
   for (const v of verdicts) console.log(`${v.pass ? 'PASS' : 'FAIL'}  ${v.name}: ${v.detail}`);
-  console.log(`model ${modelId}; database ${DEV_DB_NAME}; traces written to traces/`);
-  if (verdicts.some((v) => !v.pass)) process.exitCode = 1;
+  console.log(`model ${modelId}; database ${DEV_DB_NAME}; ${tracesWritten ? 'traces written to traces/' : 'traces/ left untouched: not every trace was produced'}`);
+  if (!tracesWritten || verdicts.some((v) => !v.pass)) process.exitCode = 1;
 } finally {
   await close();
 }
