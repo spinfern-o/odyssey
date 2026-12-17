@@ -70,7 +70,7 @@ pnpm-workspace
 │  ├─ src/agent/             tool definitions (read + propose only); runTurn()
 │  ├─ src/app.ts             composition root: createApp({ db, clock, model }); tools are built per request after auth
 │  ├─ src/worker.ts          Workers entry: per-request db, real clock, real model
-│  ├─ scripts/               emit-openapi, setup (migrate + seed), eval
+│  ├─ scripts/               emit-openapi, setup (migrate + seed), db-reset, eval, redact
 │  └─ openapi.json           emitted, committed
 └─ apps/web            Vite + React
    └─ src/generated/         Orval output from ../api/openapi.json (committed)

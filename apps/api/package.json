@@ -8,7 +8,8 @@
     "emit-openapi": "tsx scripts/emit-openapi.ts",
     "dev": "wrangler dev",
     "db:generate": "drizzle-kit generate",
-    "db:setup": "tsx scripts/setup.ts"
+    "db:setup": "tsx scripts/setup.ts",
+    "db:reset": "tsx scripts/db-reset.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.122",

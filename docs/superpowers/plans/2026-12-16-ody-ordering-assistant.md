@@ -289,7 +289,7 @@ test('settings read returns all ten settings and hours', ...) // harbor: deliver
 
 - [ ] **Step 3: Implement the schema, run `drizzle-kit generate`, write the seed, and set up `setup.ts` and global-setup**
 
-  - `scripts/setup.ts` migrates and seeds the `DATABASE_URL` database. Root `pnpm setup` = `db:up` then this script.
+  - `scripts/setup.ts` migrates and seeds the `DATABASE_URL` database. Root `pnpm db:setup` = `db:up` then this script; `pnpm db:reset` empties and reseeds the dev database.
   - `global-setup.ts` migrates `ody_test` once.
   - Derive `schemas.ts` from the tables with `createSelectSchema` and `.pick().strict()`.
   - Hash tokens in the seed with `sha256Hex`.
@@ -735,7 +735,7 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
 
 - [ ] **Step 3: Browser smoke (controller)**
 
-  Run `pnpm setup`, then the API (`pnpm --filter api dev`) and the web app (`pnpm --filter web dev`). Open the panel in the built-in browser and check three things:
+  Run `pnpm db:setup`, then the API (`pnpm --filter api dev`) and the web app (`pnpm --filter web dev`). Open the panel in the built-in browser and check three things:
   - Harbor settings show a delivery fee of 250.
   - Cancelling Harbor's pending order adds an event.
   - Editing settings in two tabs makes the second save show the stale message.
@@ -787,7 +787,7 @@ test('redacts tokens and phones deeply', () => {
 
 - [ ] **Step 4: Write `README.md` and finish `docs/engineering-note.md`**
 
-  **README:** prerequisites (Node and pnpm versions, Docker), `pnpm install --frozen-lockfile`, `pnpm setup`, `pnpm --filter api dev`, `pnpm --filter web dev`, `pnpm test`, `pnpm check`, `pnpm eval`, environment variables (`DATABASE_URL`, `TEST_DATABASE_URL`, `ANTHROPIC_API_KEY`, `ODY_MODEL`), demo tokens, and curl examples for quote → order → action.
+  **README:** prerequisites (Node and pnpm versions, Docker), `pnpm install --frozen-lockfile`, `pnpm db:setup`, `pnpm --filter api dev`, `pnpm --filter web dev`, `pnpm test`, `pnpm check`, `pnpm eval`, environment variables (`DATABASE_URL`, `TEST_DATABASE_URL`, `ANTHROPIC_API_KEY`, `ODY_MODEL`), demo tokens, and curl examples for quote → order → action.
 
   **Engineering note:**
   - Decisions: the type pipeline, tenant composite FKs, lock order, idempotency, and confirm via savepoint.
@@ -804,7 +804,7 @@ test('redacts tokens and phones deeply', () => {
   Run:
 
   ```bash
-  git clone . /private/tmp/ody-clean && cd /private/tmp/ody-clean && pnpm install --frozen-lockfile && pnpm setup && pnpm check && pnpm smoke
+  git clone . /private/tmp/ody-clean && cd /private/tmp/ody-clean && pnpm install --frozen-lockfile && pnpm db:setup && pnpm check && pnpm smoke
   ```
 
   Expected: exit 0. Paste the summary into the engineering note.
