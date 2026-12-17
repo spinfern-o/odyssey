@@ -1,6 +1,8 @@
 import type { DayWindow } from './schemas';
 
-const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+/** Index = weekday as stored (0 = Sunday), in Intl's en-US short form. */
+export const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const WEEKDAYS: ReadonlyMap<string, number> = new Map(WEEKDAY_NAMES.map((name, day) => [name, day]));
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatterFor(timeZone: string): Intl.DateTimeFormat {
@@ -22,7 +24,7 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
 export function localParts(timeZone: string, at: Date): { weekday: number; minute: number } {
   const parts = formatterFor(timeZone).formatToParts(at);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  const weekday = WEEKDAYS[get('weekday')];
+  const weekday = WEEKDAYS.get(get('weekday'));
   if (weekday === undefined) throw new Error(`Unparseable weekday for ${timeZone}`);
   const hour = Number.parseInt(get('hour'), 10);
   const min = Number.parseInt(get('minute'), 10);

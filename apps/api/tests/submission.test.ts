@@ -6,6 +6,7 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { orderDetailSchema, orderSummarySchema, quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
 afterAll(close);
@@ -76,7 +77,7 @@ test('retry after quote expiry still replays the original order', async () => {
   const quoteId = await quote();
   const first = await submit(h.token, quoteId, 'key-expiry-0001');
   expect(first.status).toBe(201);
-  clock.set(new Date(Date.parse(OPEN_INSTANT) + 16 * 60_000).toISOString());
+  clock.set(new Date(Date.parse(OPEN_INSTANT) + QUOTE_TTL_MS + 60_000).toISOString());
   const second = await submit(h.token, quoteId, 'key-expiry-0001');
   expect(second.status).toBe(200);
   expect(second.replayed).toBe('true');
@@ -176,7 +177,7 @@ test('ordering disabled after quote', async () => {
 
 test('expired quote', async () => {
   const quoteId = await quote();
-  clock.set(new Date(Date.parse(OPEN_INSTANT) + 16 * 60_000).toISOString());
+  clock.set(new Date(Date.parse(OPEN_INSTANT) + QUOTE_TTL_MS + 60_000).toISOString());
   const res = await submit(h.token, quoteId, 'key-expired-001');
   expect(res.status).toBe(410);
   expect(code(res.body)).toBe('QUOTE_EXPIRED');

@@ -4,6 +4,7 @@ import type { Db } from '../db/client';
 import { idempotencyKeys, orderEvents, orderLines, orders, quoteLines, quotes, restaurantSettings } from '../db/schema';
 import { sha256Hex } from '../lib/hash';
 import { loadCart } from './cart.read';
+import { isExpired } from './clock';
 import type { Clock } from './clock';
 import { evaluate, fulfillmentAt } from './eligibility';
 import { DomainError } from './errors';
@@ -65,7 +66,7 @@ export async function submitOrder(
       .from(quotes)
       .where(and(eq(quotes.restaurantId, ctx.restaurantId), eq(quotes.id, quoteId)));
     if (!quote) throw new DomainError('NOT_FOUND', 'Quote not found');
-    if (now.getTime() >= quote.expiresAt.getTime()) throw new DomainError('QUOTE_EXPIRED', 'Quote has expired');
+    if (isExpired(quote.expiresAt, now)) throw new DomainError('QUOTE_EXPIRED', 'Quote has expired');
     const items = await tx
       .select({ menuItemId: quoteLines.menuItemId, quantity: quoteLines.quantity, unitPriceCents: quoteLines.unitPriceCents })
       .from(quoteLines)

@@ -1,8 +1,10 @@
 import { and, eq } from 'drizzle-orm';
 import type { Executor } from '../db/client';
 import { proposals } from '../db/schema';
+import { isExpired } from './clock';
 import type { Clock } from './clock';
 import { DomainError } from './errors';
+import { WEEKDAY_NAMES } from './hours';
 import { allowedActions, nextStatus } from './lifecycle';
 import { getOrder } from './orders.read';
 import { proposalPayloadSchema, proposeOrderActionSchema, settingsFieldSchema, settingsPatchSchema } from './schemas';
@@ -27,14 +29,14 @@ const LABELS: Record<SettingsField, string> = {
   autoAccept: 'Auto-accept',
   hours: 'Opening hours',
 };
-const MONEY: ReadonlySet<SettingsField> = new Set(['pickupMinCents', 'deliveryMinCents', 'deliveryFeeCents']);
+const MONEY: ReadonlySet<SettingsField> = new Set(settingsFieldSchema.options.filter((f) => f.endsWith('Cents')));
 
 /** Integer arithmetic, no locale: 350 -> "€3.50". */
 const euros = (cents: number) => `€${String(Math.trunc(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
 
 type SettingValue = SettingsWritable[SettingsField];
 
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const MONDAY_FIRST = WEEKDAY_NAMES.map((name, day) => ({ name, day })).sort((a, b) => ((a.day + 6) % 7) - ((b.day + 6) % 7));
 const hhmm = (min: number) => `${String(Math.trunc(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 /** Per weekday, Monday first: only the days whose window changes, closed spelled out, 1440 as 24:00. */
@@ -44,22 +46,22 @@ function hoursDisplay(before: readonly DayWindow[], after: readonly DayWindow[])
     const w = ws.find((x) => x.weekday === day);
     return w ? `${hhmm(w.opensMin)}–${hhmm(w.closesMin)}` : 'closed';
   };
-  const changed = [1, 2, 3, 4, 5, 6, 0].flatMap((day) => {
+  const changed = MONDAY_FIRST.flatMap(({ name, day }) => {
     const was = show(before, day);
     const next = show(after, day);
-    return was === next ? [] : [`${DAY_NAMES[day] ?? ''} ${was} → ${next}`];
+    return was === next ? [] : [`${name} ${was} → ${next}`];
   });
   return `${LABELS.hours}: ${changed.join('; ')}`;
 }
 
 function display(field: SettingsField, before: SettingValue, after: SettingValue): string {
-  const show = (v: SettingValue): string => {
+  const show = (v: string | number | boolean): string => {
     if (typeof v === 'boolean') return v ? 'on' : 'off';
     if (typeof v === 'number') return MONEY.has(field) ? euros(v) : String(v);
-    if (typeof v === 'string') return v;
-    return `${String(v.length)} days`;
+    return v;
   };
   if (Array.isArray(before) && Array.isArray(after)) return hoursDisplay(before, after);
+  if (Array.isArray(before) || Array.isArray(after)) throw new DomainError('INTERNAL', 'Only hours hold a list');
   return `${LABELS[field]}: ${show(before)} → ${show(after)}`;
 }
 
@@ -89,20 +91,22 @@ const viewColumns = {
  * The one decoder for stored proposals, used by reads and by confirm: the payload must parse and agree
  * with the row's kind and target. null means the row cannot be trusted to drive a preview or a write.
  */
-export function decodeStoredProposal(row: { kind: ProposalPayload['kind']; targetOrderId: string | null; payload: unknown }): ProposalPayload | null {
+type ProposalRow = typeof proposals.$inferSelect;
+
+export function decodeStoredProposal(row: Pick<ProposalRow, 'kind' | 'targetOrderId' | 'payload'>): ProposalPayload | null {
   const parsed = proposalPayloadSchema.safeParse(row.payload);
   if (!parsed.success || parsed.data.kind !== row.kind) return null;
   const target = parsed.data.kind === 'order_action' ? parsed.data.orderId : null;
   return target === row.targetOrderId ? parsed.data : null;
 }
 
-type ViewRow = { id: string; kind: ProposalPayload['kind']; targetOrderId: string | null; status: ProposalView['status']; expiresAt: Date; payload: unknown };
+type ViewRow = Pick<ProposalRow, keyof typeof viewColumns>;
 
 function toView(row: ViewRow, now: Date): ProposalView {
   const payload = decodeStoredProposal(row);
   if (!payload) throw new DomainError('PROPOSAL_CONFLICT', 'This proposal is inconsistent and cannot be applied; ask again');
   // Derived, not written: confirm persists 'expired' when it is attempted.
-  const status = row.status === 'pending' && now >= row.expiresAt ? 'expired' : row.status;
+  const status = row.status === 'pending' && isExpired(row.expiresAt, now) ? 'expired' : row.status;
   return { id: row.id, kind: payload.kind, status, expiresAt: row.expiresAt.toISOString(), preview: preview(payload) };
 }
 

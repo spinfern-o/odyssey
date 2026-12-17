@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { customers, quoteLines, quotes } from '../db/schema';
+import { QUOTE_TTL_MS } from '../lib/ttl';
 import type { Clock } from './clock';
 import { loadCart } from './cart.read';
 import { evaluate, fulfillmentAt } from './eligibility';
@@ -10,7 +11,6 @@ import type { QuoteInput, QuoteView } from './schemas';
 import { getSettings } from './settings.read';
 import type { TenantContext } from './tenant';
 
-export const QUOTE_TTL_MS = 15 * 60_000;
 
 export async function createQuote(db: Db, ctx: TenantContext, clock: Clock, input: QuoteInput): Promise<QuoteView> {
   const [customer] = await db

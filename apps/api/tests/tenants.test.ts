@@ -7,6 +7,7 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { customerSchema, menuItemSchema, settingsSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
 afterAll(close);
@@ -91,7 +92,7 @@ test('db rejects an order whose customer differs from its quote', async () => {
       totalCents: 1450,
       fulfillmentAt: at,
       createdAt: at,
-      expiresAt: new Date(at.getTime() + 15 * 60_000),
+      expiresAt: new Date(at.getTime() + QUOTE_TTL_MS),
     })
     .returning({ id: quotes.id });
   if (!quote) throw new Error('quote insert returned no row');

@@ -1,4 +1,5 @@
 import { sha256Hex } from '../lib/hash';
+import { QUOTE_TTL_MS } from '../lib/ttl';
 import type { Db } from './client';
 import {
   apiTokens,
@@ -261,7 +262,7 @@ export async function seed(db: Db): Promise<void> {
           ...totals,
           fulfillmentAt,
           createdAt: quotedAt,
-          expiresAt: new Date(quotedAt.getTime() + 15 * MINUTE),
+          expiresAt: new Date(quotedAt.getTime() + QUOTE_TTL_MS),
         });
         await tx.insert(quoteLines).values(
           lines.map((l) => ({

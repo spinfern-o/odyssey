@@ -6,7 +6,7 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { getOrder } from '../src/domain/orders.read';
 import { actOnOrder } from '../src/domain/orders.write';
-import { settingsSchema } from '../src/domain/schemas';
+import { MAX_CENTS, settingsSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { patchSettings } from '../src/domain/settings.write';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
@@ -124,11 +124,11 @@ test('delivery fee is capped so totals cannot overflow int32', async () => {
 
 test('minimum order amounts are capped', async () => {
   const before = await current();
-  const pickup = await patch({ expectedVersion: 1, patch: { pickupMinCents: 100_001 } });
-  const delivery = await patch({ expectedVersion: 1, patch: { deliveryMinCents: 100_001 } });
+  const pickup = await patch({ expectedVersion: 1, patch: { pickupMinCents: MAX_CENTS + 1 } });
+  const delivery = await patch({ expectedVersion: 1, patch: { deliveryMinCents: MAX_CENTS + 1 } });
   expect([pickup.status, delivery.status]).toEqual([422, 422]);
   expect(await current()).toEqual(before);
-  expect((await patch({ expectedVersion: 1, patch: { deliveryMinCents: 100_000 } })).status).toBe(200);
+  expect((await patch({ expectedVersion: 1, patch: { deliveryMinCents: MAX_CENTS } })).status).toBe(200);
 });
 
 test('no-op patch keeps the version and reports nothing changed', async () => {
@@ -167,7 +167,7 @@ test('domain rejects an invalid merged result and writes nothing', async () => {
   await expect(
     patchSettings(db, ctx, { expectedVersion: 1, patch: { hours: [{ weekday: 1, opensMin: 600, closesMin: 600 }] } }),
   ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-  await expect(patchSettings(db, ctx, { expectedVersion: 1, patch: { deliveryFeeCents: 100_001 } })).rejects.toMatchObject({
+  await expect(patchSettings(db, ctx, { expectedVersion: 1, patch: { deliveryFeeCents: MAX_CENTS + 1 } })).rejects.toMatchObject({
     code: 'VALIDATION_FAILED',
   });
   expect(await current()).toEqual(before);

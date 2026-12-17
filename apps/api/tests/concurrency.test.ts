@@ -5,7 +5,7 @@ import { menuItems, openingHours, orderEvents, orders, restaurantSettings } from
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { patchMenuItem } from '../src/domain/menu.write';
-import { menuItemSchema, quoteViewSchema } from '../src/domain/schemas';
+import { MAX_CENTS, menuItemSchema, quoteViewSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 
@@ -207,7 +207,7 @@ test('racing menu patches: one wins', async () => {
 test('menu patch validates price cap, emptiness and tenant', async () => {
   const id = h.items.cola;
   const patch = (itemId: string, body: unknown) => call(app, h.token, 'PATCH', `/menu-items/${itemId}`, body);
-  const over = await patch(id, { expectedVersion: 1, patch: { priceCents: 100_001 } });
+  const over = await patch(id, { expectedVersion: 1, patch: { priceCents: MAX_CENTS + 1 } });
   const empty = await patch(id, { expectedVersion: 1, patch: {} });
   const unknown = await patch(id, { expectedVersion: 1, patch: { name: 'Pepsi' } });
   expect([over.status, empty.status, unknown.status]).toEqual([422, 422, 422]);
@@ -219,9 +219,9 @@ test('menu patch validates price cap, emptiness and tenant', async () => {
   expect(err(foreign.body)).toEqual(err(absent.body));
   expect(await menuRow(SEED.sakura.items.gyoza)).toMatchObject({ available: true, version: 1 });
 
-  const max = await patch(id, { expectedVersion: 1, patch: { priceCents: 100_000, available: false } });
+  const max = await patch(id, { expectedVersion: 1, patch: { priceCents: MAX_CENTS, available: false } });
   expect(max.status).toBe(200);
-  expect(await menuRow(id)).toEqual({ priceCents: 100_000, available: false, version: 2 });
+  expect(await menuRow(id)).toEqual({ priceCents: MAX_CENTS, available: false, version: 2 });
   const zero = await patch(id, { expectedVersion: 2, patch: { priceCents: 0 } });
   expect(zero.status).toBe(200);
   expect(await menuRow(id)).toEqual({ priceCents: 0, available: false, version: 3 });
@@ -251,7 +251,7 @@ test('racing hours patches: one week wins whole', async () => {
 test('domain enforces the menu price cap', async () => {
   const id = h.items.cola;
   await expect(
-    patchMenuItem(db, ctx, { menuItemId: id, expectedVersion: 1, patch: { priceCents: 100_001 } }),
+    patchMenuItem(db, ctx, { menuItemId: id, expectedVersion: 1, patch: { priceCents: MAX_CENTS + 1 } }),
   ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   expect(await menuRow(id)).toEqual({ priceCents: 300, available: true, version: 1 });
 });

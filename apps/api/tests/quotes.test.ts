@@ -7,6 +7,7 @@ import { errorEnvelopeSchema } from '../src/domain/errors';
 import { loadCart } from '../src/domain/cart.read';
 import { quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
 afterAll(close);
@@ -47,7 +48,7 @@ test('delivery quote persists server totals', async () => {
   expect(view.lines).toEqual([
     { menuItemId: h.items.margherita, name: 'Margherita', quantity: 2, unitPriceCents: 1100, lineTotalCents: 2200 },
   ]);
-  expect(new Date(view.expiresAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + 15 * 60_000);
+  expect(new Date(view.expiresAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + QUOTE_TTL_MS);
   expect(new Date(view.fulfillmentAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + 20 * 60_000);
   const [row] = await db.select().from(quotes).where(eq(quotes.id, view.id));
   expect(row?.totalCents).toBe(2450);

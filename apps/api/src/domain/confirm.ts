@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { proposals } from '../db/schema';
 import type { ProposalStatus } from '../db/schema';
+import { isExpired } from './clock';
 import type { Clock } from './clock';
 import { DomainError } from './errors';
 import type { DomainErrorCode } from './errors';
@@ -53,7 +54,7 @@ export function confirmProposal(db: Db, ctx: TenantContext, clock: Clock, propos
     const now = clock();
     const resolve = (set: { status: ProposalStatus; outcome?: ProposalReceipt }) =>
       tx.update(proposals).set({ ...set, resolvedAt: now }).where(scoped);
-    if (now >= row.expiresAt) {
+    if (isExpired(row.expiresAt, now)) {
       await resolve({ status: 'expired' });
       return { status: 'expired' };
     }
