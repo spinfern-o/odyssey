@@ -1,5 +1,7 @@
+import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../src/app';
+import { openingHours } from '../src/db/schema';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { getOrder } from '../src/domain/orders.read';
@@ -169,4 +171,18 @@ test('domain rejects an invalid merged result and writes nothing', async () => {
     code: 'VALIDATION_FAILED',
   });
   expect(await current()).toEqual(before);
+});
+
+test('settings read returns exactly the tenant\'s own hours, and an empty week as []', async () => {
+  for (const r of [SEED.harbor, SEED.sakura]) {
+    const stored = await db
+      .select({ weekday: openingHours.weekday, opensMin: openingHours.opensMin, closesMin: openingHours.closesMin })
+      .from(openingHours)
+      .where(eq(openingHours.restaurantId, r.restaurantId))
+      .orderBy(asc(openingHours.weekday));
+    expect(stored.length).toBeGreaterThan(0);
+    expect((await getSettings(db, { restaurantId: r.restaurantId })).hours).toEqual(stored);
+  }
+  expect((await patch({ expectedVersion: 1, patch: { hours: [] } })).status).toBe(200);
+  expect(await current()).toMatchObject({ hours: [], version: 2 });
 });
