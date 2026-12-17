@@ -6,13 +6,13 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { orderDetailSchema, orderSummarySchema, quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
-import { noModel } from './scripted-model';
+import { noModels } from './scripted-model';
 import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
 afterAll(close);
 const clock = fixedClock(OPEN_INSTANT);
-const app = createApp({ db, clock: clock.now, model: noModel() });
+const app = createApp({ db, clock: clock.now, models: noModels() });
 const h = SEED.harbor;
 const s = SEED.sakura;
 
@@ -102,8 +102,8 @@ test('concurrent same-key submits on separate connections make one order', async
   const c1 = testDb();
   const c2 = testDb();
   try {
-    const app1 = createApp({ db: c1.db, clock: clock.now, model: noModel() });
-    const app2 = createApp({ db: c2.db, clock: clock.now, model: noModel() });
+    const app1 = createApp({ db: c1.db, clock: clock.now, models: noModels() });
+    const app2 = createApp({ db: c2.db, clock: clock.now, models: noModels() });
     const results = await Promise.all([
       submit(h.token, quoteId, 'key-concurrent-1', app1),
       submit(h.token, quoteId, 'key-concurrent-1', app2),
@@ -284,7 +284,7 @@ test('concurrent different keys on one quote make one order', async () => {
   const clients = Array.from({ length: 4 }, () => testDb());
   try {
     const results = await Promise.all(
-      clients.map((c, i) => submit(h.token, quoteId, `key-race-000${String(i)}`, createApp({ db: c.db, clock: clock.now, model: noModel() }))),
+      clients.map((c, i) => submit(h.token, quoteId, `key-race-000${String(i)}`, createApp({ db: c.db, clock: clock.now, models: noModels() }))),
     );
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
     for (const r of results.filter((x) => x.status === 409)) expect(code(r.body)).toBe('QUOTE_ALREADY_USED');

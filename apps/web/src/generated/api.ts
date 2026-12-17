@@ -912,10 +912,15 @@ export type postAssistantTurnResponse422 = {
   status: 422
 }
 
+export type postAssistantTurnResponse503 = {
+  data: ErrorEnvelope
+  status: 503
+}
+
 export type postAssistantTurnResponseSuccess = (postAssistantTurnResponse200) & {
   headers: Headers;
 };
-export type postAssistantTurnResponseError = (postAssistantTurnResponse401 | postAssistantTurnResponse413 | postAssistantTurnResponse422) & {
+export type postAssistantTurnResponseError = (postAssistantTurnResponse401 | postAssistantTurnResponse413 | postAssistantTurnResponse422 | postAssistantTurnResponse503) & {
   headers: Headers;
 };
 

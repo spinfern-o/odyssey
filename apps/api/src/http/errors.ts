@@ -18,6 +18,7 @@ const STATUS: Record<DomainErrorCode, ContentfulStatusCode> = {
   PROPOSAL_EXPIRED: 410,
   PROPOSAL_CONFLICT: 409,
   PAYLOAD_TOO_LARGE: 413,
+  ASSISTANT_UNAVAILABLE: 503,
   INTERNAL: 500,
 };
 

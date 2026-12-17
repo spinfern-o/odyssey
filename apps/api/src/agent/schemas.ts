@@ -31,6 +31,10 @@ export const turnStepSchema = z.object({ tool: z.string(), input: z.unknown(), o
 export const turnResultSchema = z.object({
   reply: z.string(),
   stoppedBy: z.enum(STOP_REASONS),
+  /** The id of the model that produced this turn (the last one tried if every model failed); never a secret. */
+  model: z.string(),
+  /** True when an earlier model failed before any tool ran and a later one took over. */
+  fallbackUsed: z.boolean(),
   steps: z.array(turnStepSchema),
   // Re-read from the database, never taken from model text.
   proposals: z.array(proposalViewSchema),

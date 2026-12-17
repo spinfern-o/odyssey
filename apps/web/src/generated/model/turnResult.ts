@@ -11,6 +11,8 @@ import type { TurnResultStoppedBy } from './turnResultStoppedBy';
 export interface TurnResult {
   reply: string;
   stoppedBy: TurnResultStoppedBy;
+  model: string;
+  fallbackUsed: boolean;
   steps: TurnResultStepsItem[];
   proposals: ProposalView[];
 }

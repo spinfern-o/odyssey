@@ -1,4 +1,8 @@
 DATABASE_URL=postgres://ody:ody@localhost:54329/ody
-ANTHROPIC_API_KEY=
-# Optional. Blank or unset uses DEFAULT_MODEL_ID from apps/api/src/agent/limits.ts.
+# Primary model provider (Groq). Set at least one of the two keys; with neither, the assistant answers 503.
+GROQ_API_KEY=
+# Fallback provider (Gemini free tier). Used only when the first call fails before any tool ran.
+GOOGLE_GENERATIVE_AI_API_KEY=
+# Optional model ids. Blank or unset uses DEFAULT_GROQ_MODEL_ID / DEFAULT_GEMINI_MODEL_ID in apps/api/src/agent/limits.ts.
 ODY_MODEL=
+ODY_FALLBACK_MODEL=

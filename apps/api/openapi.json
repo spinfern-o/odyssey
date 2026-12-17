@@ -34,6 +34,7 @@
                   "PROPOSAL_EXPIRED",
                   "PROPOSAL_CONFLICT",
                   "PAYLOAD_TOO_LARGE",
+                  "ASSISTANT_UNAVAILABLE",
                   "INTERNAL"
                 ]
               },
@@ -1178,6 +1179,12 @@
               "error"
             ]
           },
+          "model": {
+            "type": "string"
+          },
+          "fallbackUsed": {
+            "type": "boolean"
+          },
           "steps": {
             "type": "array",
             "items": {
@@ -1229,6 +1236,7 @@
                             "PROPOSAL_EXPIRED",
                             "PROPOSAL_CONFLICT",
                             "PAYLOAD_TOO_LARGE",
+                            "ASSISTANT_UNAVAILABLE",
                             "INTERNAL",
                             "TOOL_LIMIT",
                             "UNKNOWN_TOOL",
@@ -1271,6 +1279,8 @@
         "required": [
           "reply",
           "stoppedBy",
+          "model",
+          "fallbackUsed",
           "steps",
           "proposals"
         ]
@@ -2264,6 +2274,16 @@
           },
           "422": {
             "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No language model is configured",
             "content": {
               "application/json": {
                 "schema": {

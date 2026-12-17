@@ -4,32 +4,34 @@ import type { AssistantDeps } from '../domain/assistant';
 import { assistantFor } from '../domain/assistant';
 import type { ProposalView } from '../domain/schemas';
 import { MAX_STEPS, REPLIES, TOOL_BUDGET, TURN_TIMEOUT_MS } from './limits';
+import type { NamedModel } from './models';
 import type { StopReason } from './limits';
 import { SYSTEM_PROMPT } from './prompt';
 import type { ChatMessage, TurnResult } from './schemas';
 import { agentFailure, buildTools, newRecorder } from './tools';
 
 export interface TurnDeps extends AssistantDeps {
-  model: LanguageModel;
-  /** Defaults to TURN_TIMEOUT_MS; tests inject a short one. */
+  /** Ordered: the first is tried first. A later one runs only if every earlier call failed before anything ran. */
+  models: readonly NamedModel[];
+  /** Defaults to TURN_TIMEOUT_MS per attempt; tests inject a short one. */
   timeoutMs?: number;
 }
 
-/**
- * One bounded assistant turn. Steps are recorded by the tools themselves, so they survive a model
- * failure mid-turn. Proposals are re-read from the database. Nothing here can apply a change.
- */
-export async function runTurn(deps: TurnDeps, messages: ChatMessage[]): Promise<TurnResult> {
+interface Attempt {
+  reply: string;
+  stoppedBy: StopReason;
+  recorder: ReturnType<typeof newRecorder>;
+}
+
+/** One model, one full set of limits. Steps are recorded by the tools themselves, so they survive a model failure mid-turn. */
+async function attempt(deps: TurnDeps, model: LanguageModel, messages: ChatMessage[]): Promise<Attempt> {
   const budget = { remaining: TOOL_BUDGET };
   const recorder = newRecorder();
   const tools = buildTools(deps, budget, recorder);
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TURN_TIMEOUT_MS);
-
-  let reply: string;
-  let stoppedBy: StopReason;
   try {
     const result = await generateText({
-      model: deps.model,
+      model,
       instructions: SYSTEM_PROMPT,
       messages,
       tools,
@@ -45,25 +47,44 @@ export async function runTurn(deps: TurnDeps, messages: ChatMessage[]): Promise<
     });
     const text = result.text.trim();
     const endedOnToolCalls = result.steps.at(-1)?.toolCalls.length !== 0;
-    if (text !== '') {
-      reply = text;
-      stoppedBy = 'model';
-    } else if (endedOnToolCalls) {
-      stoppedBy = recorder.steps.some((s) => !s.output.ok && s.output.code === 'TOOL_LIMIT') ? 'tool_limit' : 'step_limit';
-      reply = REPLIES[stoppedBy];
-    } else {
-      stoppedBy = 'empty';
-      reply = REPLIES.empty;
+    if (text !== '') return { reply: text, stoppedBy: 'model', recorder };
+    if (endedOnToolCalls) {
+      const stoppedBy = recorder.steps.some((s) => !s.output.ok && s.output.code === 'TOOL_LIMIT') ? 'tool_limit' : 'step_limit';
+      return { reply: REPLIES[stoppedBy], stoppedBy, recorder };
     }
+    return { reply: REPLIES.empty, stoppedBy: 'empty', recorder };
   } catch {
-    stoppedBy = signal.aborted ? 'timeout' : 'error';
-    reply = REPLIES[stoppedBy];
+    const stoppedBy = signal.aborted ? 'timeout' : 'error';
+    return { reply: REPLIES[stoppedBy], stoppedBy, recorder };
   }
+}
+
+/** Safe to hand to the next model: the provider failed and nothing (no tool, no proposal) happened. */
+const failedBeforeAnything = (a: Attempt): boolean =>
+  (a.stoppedBy === 'error' || a.stoppedBy === 'timeout') && a.recorder.steps.length === 0 && a.recorder.proposalIds.length === 0;
+
+/**
+ * One bounded assistant turn. Models are tried in order, moving on only after a provider failure that happened before
+ * any tool step or proposal; once anything ran, the turn stops and says so, so a retry cannot duplicate a proposal.
+ * Proposals are re-read from the database. Nothing here can apply a change.
+ */
+export async function runTurn(deps: TurnDeps, messages: ChatMessage[]): Promise<TurnResult> {
+  let used = 0;
+  let last: Attempt | undefined;
+  for (const [i, named] of deps.models.entries()) {
+    used = i;
+    last = await attempt(deps, named.model, messages);
+    if (!failedBeforeAnything(last)) break;
+  }
+  const answered = deps.models[used];
+  if (last === undefined || answered === undefined) throw new Error('runTurn needs at least one model');
+  const { recorder } = last;
+  let { reply } = last;
 
   // Each re-read on its own: one unreadable proposal must not drop the turn, its steps or the other proposals.
   const domain = assistantFor(deps);
   const reads = await Promise.allSettled(recorder.proposalIds.map((id) => domain.getProposal(id)));
   const proposals: ProposalView[] = reads.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   if (proposals.length < reads.length) reply = `${reply}\n\n${REPLIES.proposals_unreadable}`;
-  return { reply, stoppedBy, steps: recorder.steps, proposals };
+  return { reply, stoppedBy: last.stoppedBy, model: answered.id, fallbackUsed: used > 0, steps: recorder.steps, proposals };
 }

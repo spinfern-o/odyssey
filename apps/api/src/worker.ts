@@ -1,20 +1,22 @@
-import { createAnthropic } from '@ai-sdk/anthropic';
-import { resolveModelId } from './agent/limits';
+import { buildModels } from './agent/models';
 import { createApp } from './app';
 import { createDb } from './db/client';
 
 interface Env {
   DATABASE_URL: string;
-  ANTHROPIC_API_KEY: string;
+  /** Primary provider. At least one of the two keys enables the assistant; with neither it answers 503. */
+  GROQ_API_KEY?: string;
+  /** Fallback provider (Gemini free tier). */
+  GOOGLE_GENERATIVE_AI_API_KEY?: string;
   ODY_MODEL?: string;
+  ODY_FALLBACK_MODEL?: string;
 }
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const { db, close } = createDb(env.DATABASE_URL, { max: 1 });
-    const model = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(resolveModelId(env.ODY_MODEL));
     try {
-      return await createApp({ db, clock: () => new Date(), model }).fetch(request);
+      return await createApp({ db, clock: () => new Date(), models: buildModels(env) }).fetch(request);
     } finally {
       ctx.waitUntil(close());
     }

@@ -10,12 +10,12 @@ import { MAX_CENTS, proposalPayloadSchema, proposalViewSchema } from '../src/dom
 import type { ProposalView } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
-import { noModel } from './scripted-model';
+import { noModels } from './scripted-model';
 
 const { db, close } = testDb();
 afterAll(close);
 const clock = fixedClock(OPEN_INSTANT);
-const app = createApp({ db, clock: clock.now, model: noModel() });
+const app = createApp({ db, clock: clock.now, models: noModels() });
 const h = SEED.harbor;
 const ctx = { restaurantId: h.restaurantId };
 
@@ -105,8 +105,8 @@ test('concurrent confirms make one mutation', async () => {
   const c1 = testDb();
   const c2 = testDb();
   try {
-    const a = createApp({ db: c1.db, clock: clock.now, model: noModel() });
-    const b = createApp({ db: c2.db, clock: clock.now, model: noModel() });
+    const a = createApp({ db: c1.db, clock: clock.now, models: noModels() });
+    const b = createApp({ db: c2.db, clock: clock.now, models: noModels() });
     for (const id of [settingsView.id, orderView.id]) {
       const [r1, r2] = await Promise.all([
         call(a, h.token, 'POST', `/proposals/${id}/confirm`),

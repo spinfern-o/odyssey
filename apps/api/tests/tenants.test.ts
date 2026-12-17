@@ -7,14 +7,14 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { customerSchema, menuItemSchema, settingsSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
-import { noModel } from './scripted-model';
+import { noModels } from './scripted-model';
 import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
 afterAll(close);
 beforeEach(() => resetDb(db));
 
-const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() });
+const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, models: noModels() });
 const errorCode = (body: unknown) => errorEnvelopeSchema.parse(body).error.code;
 
 test('missing and unknown tokens are 401', async () => {

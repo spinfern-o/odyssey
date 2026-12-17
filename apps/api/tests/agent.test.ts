@@ -3,7 +3,7 @@ import { createApp, MAX_BODY_BYTES } from '../src/app';
 import { count, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
-import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_RECORDED_STEPS, MAX_STEPS, REPLIES, resolveModelId, DEFAULT_MODEL_ID, TOOL_BUDGET, TOOL_FAILED_MESSAGE } from '../src/agent/limits';
+import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_RECORDED_STEPS, MAX_STEPS, REPLIES, DEFAULT_GROQ_MODEL_ID, resolveModelId, TOOL_BUDGET, TOOL_FAILED_MESSAGE } from '../src/agent/limits';
 import { runTurn } from '../src/agent/run';
 import type { ChatMessage } from '../src/agent/schemas';
 import { turnResultSchema } from '../src/agent/schemas';
@@ -16,8 +16,9 @@ import { proposalPayloadSchema, settingsReceiptSchema } from '../src/domain/sche
 import { getSettings } from '../src/domain/settings.read';
 import { sha256Hex } from '../src/lib/hash';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
-import { scriptedModel } from './scripted-model';
+import { noModels, scriptedModel } from './scripted-model';
 
+const PRIMARY = 'primary-model';
 const { db, close } = testDb();
 afterAll(close);
 const clock = fixedClock(OPEN_INSTANT);
@@ -38,7 +39,7 @@ const tc = (name: string, input: unknown) => ({ name, input });
 async function turn(ctx: { restaurantId: string }, script: Script, opts: { messages?: ChatMessage[]; timeoutMs?: number; dbOverride?: typeof db } = {}) {
   const sm = scriptedModel(script);
   const result = await runTurn(
-    { db: opts.dbOverride ?? db, ctx, clock: clock.now, model: sm.model, ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) },
+    { db: opts.dbOverride ?? db, ctx, clock: clock.now, models: [{ id: PRIMARY, model: sm.model }], ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) },
     opts.messages ?? ask('help'),
   );
   return { result, prompts: sm.prompts };
@@ -46,7 +47,7 @@ async function turn(ctx: { restaurantId: string }, script: Script, opts: { messa
 
 function appWith(script: Script) {
   const sm = scriptedModel(script);
-  return { app: createApp({ db, clock: clock.now, model: sm.model }), prompts: sm.prompts };
+  return { app: createApp({ db, clock: clock.now, models: [{ id: PRIMARY, model: sm.model }] }), prompts: sm.prompts };
 }
 
 const okOutput = z.object({ ok: z.literal(true), data: z.unknown() });
@@ -458,7 +459,7 @@ test('an agent proposal confirmed over HTTP applies only its stated fields', asy
     { text: 'Please confirm.' },
   ]);
   const id = result.proposals[0]?.id ?? '';
-  const res = await call(createApp({ db, clock: clock.now, model: scriptedModel([]).model }), h.token, 'POST', `/proposals/${id}/confirm`);
+  const res = await call(createApp({ db, clock: clock.now, models: noModels() }), h.token, 'POST', `/proposals/${id}/confirm`);
   expect(res.status).toBe(200);
   const { receipt } = z.object({ receipt: settingsReceiptSchema }).parse(res.body);
   expect(receipt.version).toBe(before.version + 1);
@@ -473,10 +474,91 @@ test('an empty model reply has its own stop reason', async () => {
 });
 
 test('a blank ODY_MODEL falls back to the default model id', () => {
-  expect([resolveModelId(undefined), resolveModelId(''), resolveModelId('  '), resolveModelId(' custom ')]).toEqual([
-    DEFAULT_MODEL_ID,
-    DEFAULT_MODEL_ID,
-    DEFAULT_MODEL_ID,
-    'custom',
-  ]);
+  const resolve = (v: string | undefined) => resolveModelId(v, DEFAULT_GROQ_MODEL_ID);
+  expect([resolve(undefined), resolve(''), resolve('  '), resolve(' custom ')]).toEqual([DEFAULT_GROQ_MODEL_ID, DEFAULT_GROQ_MODEL_ID, DEFAULT_GROQ_MODEL_ID, 'custom']);
+});
+
+
+// --- Provider fallback: only before anything ran, never after a tool step or a proposal ---
+
+const FALLBACK = 'fallback-model';
+const use = (name: string, input: unknown) => ({ toolCalls: [tc(name, input)] });
+async function twoModels(first: Script, second: Script, messages: ChatMessage[] = ask('help')) {
+  const a = scriptedModel(first);
+  const b = scriptedModel(second);
+  const result = await runTurn({ db, ctx: harborCtx, clock: clock.now, models: [{ id: PRIMARY, model: a.model }, { id: FALLBACK, model: b.model }] }, messages);
+  return { result, first: a.prompts, second: b.prompts };
+}
+
+test('a first model that fails before any tool step hands the turn to the next model', async () => {
+  const { result, first, second } = await twoModels(['throw'], [use('diagnoseOrdering', { mode: 'delivery' }), { text: 'Delivery is open.' }]);
+  expect(result.stoppedBy).toBe('model');
+  expect(result.model).toBe(FALLBACK);
+  expect(result.fallbackUsed).toBe(true);
+  expect(first).toHaveLength(1);
+  expect(second.length).toBeGreaterThan(0);
+  expect(result.steps).toHaveLength(1);
+});
+
+test('a first model that answers is the answering model, with no fallback', async () => {
+  const { result, second } = await twoModels([{ text: 'Hello.' }], [{ text: 'unused' }]);
+  expect(result).toMatchObject({ model: PRIMARY, fallbackUsed: false, stoppedBy: 'model' });
+  expect(second).toHaveLength(0);
+});
+
+test('a failure after a proposal is not retried on the next model', async () => {
+  const { result, second } = await twoModels(
+    [use('proposeOrderAction', { orderId: h.orders.pending, action: 'cancel' }), 'throw'],
+    [use('proposeOrderAction', { orderId: h.orders.pending, action: 'cancel' }), { text: 'again' }],
+  );
+  expect(result).toMatchObject({ stoppedBy: 'error', model: PRIMARY, fallbackUsed: false });
+  expect(second).toHaveLength(0);
+  expect(await proposalCount()).toBe(1);
+  expect(result.proposals).toHaveLength(1);
+});
+
+test('a failure after a read-only tool step is not retried either', async () => {
+  const { result, second } = await twoModels([use('listOrders', {}), 'throw'], [{ text: 'unused' }]);
+  expect(result).toMatchObject({ stoppedBy: 'error', model: PRIMARY, fallbackUsed: false });
+  expect(second).toHaveLength(0);
+});
+
+test('when every model fails the turn is a 200 with stoppedBy error and the fixed reply', async () => {
+  const a = scriptedModel(['throw']);
+  const b = scriptedModel(['throw']);
+  const app = createApp({ db, clock: clock.now, models: [{ id: PRIMARY, model: a.model }, { id: FALLBACK, model: b.model }] });
+  const res = await call(app, h.token, 'POST', '/assistant/turn', { messages: ask('help') });
+  expect(res.status).toBe(200);
+  const body = turnResultSchema.parse(res.body);
+  expect(body).toMatchObject({ stoppedBy: 'error', reply: REPLIES.error, model: FALLBACK, fallbackUsed: true, steps: [], proposals: [] });
+});
+
+test('the fallback model gets the full step limit and tool budget', async () => {
+  const script = Array.from({ length: MAX_STEPS + 2 }, (_, i) => ({
+    toolCalls: [tc('diagnoseOrdering', { mode: 'pickup', items: [{ menuItemId: h.items.cola, quantity: i + 1 }] })],
+  }));
+  const { result, second } = await twoModels(['throw'], script);
+  expect(result).toMatchObject({ stoppedBy: 'step_limit', model: FALLBACK, fallbackUsed: true });
+  expect(second.length).toBe(MAX_STEPS);
+  expect(result.steps.length).toBeLessThanOrEqual(TOOL_BUDGET);
+});
+
+test('no token and no phone number reaches either provider', async () => {
+  const { first, second } = await twoModels(['throw'], [use('inspectOrder', { orderId: h.orders.pending }), use('listOrders', {}), { text: 'done' }]);
+  for (const prompts of [first, second]) {
+    const text = JSON.stringify(prompts);
+    expect(text).not.toContain(h.token);
+    expect(text).not.toContain(s.token);
+    expect(text).not.toMatch(PHONE);
+  }
+  expect(second.length).toBeGreaterThan(1);
+});
+
+test('with no model configured the assistant answers 503 ASSISTANT_UNAVAILABLE, not a crash', async () => {
+  const app = createApp({ db, clock: clock.now, models: [] });
+  const res = await call(app, h.token, 'POST', '/assistant/turn', { messages: ask('help') });
+  expect(res.status).toBe(503);
+  expect(err(res.body).code).toBe('ASSISTANT_UNAVAILABLE');
+  expect(await proposalCount()).toBe(0);
+  expect((await call(app, null, 'POST', '/assistant/turn', { messages: ask('help') })).status).toBe(401);
 });

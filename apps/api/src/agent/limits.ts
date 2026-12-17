@@ -9,9 +9,13 @@ export const MAX_RECORDED_STEPS = TOOL_BUDGET * MAX_STEPS;
 export const TURN_TIMEOUT_MS = 20_000;
 export const MAX_MESSAGE_CHARS = 2000;
 export const MAX_MESSAGES = 20;
-/** Used when ODY_MODEL is unset or blank. */
-export const DEFAULT_MODEL_ID = 'claude-sonnet-5-5';
-export const resolveModelId = (configured: string | undefined): string => configured?.trim() || DEFAULT_MODEL_ID;
+// The only copies of the default model ids. Both support tool calling per the providers' docs (Groq tool-use docs list
+// llama-3.3-70b-versatile; Google's model page lists gemini-3.6-flash with function calling and a free tier).
+/** Primary: used when ODY_MODEL is unset or blank. */
+export const DEFAULT_GROQ_MODEL_ID = 'llama-3.3-70b-versatile';
+/** Fallback: used when ODY_FALLBACK_MODEL is unset or blank. */
+export const DEFAULT_GEMINI_MODEL_ID = 'gemini-3.6-flash';
+export const resolveModelId = (configured: string | undefined, defaultId: string): string => configured?.trim() || defaultId;
 
 export const STOP_REASONS = ['model', 'empty', 'step_limit', 'tool_limit', 'timeout', 'error'] as const;
 export type StopReason = (typeof STOP_REASONS)[number];

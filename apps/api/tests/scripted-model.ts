@@ -1,4 +1,5 @@
 import type { LanguageModel } from 'ai';
+import type { NamedModel } from '../src/agent/models';
 import { MockLanguageModelV4 } from 'ai/test';
 
 type Reply = { toolCalls?: { name: string; input: unknown }[]; text?: string };
@@ -53,4 +54,4 @@ export function scriptedModel(script: ScriptStep[]): { model: LanguageModel; pro
 }
 
 /** For apps whose tests never reach the assistant: any model call fails loudly. */
-export const noModel = (): LanguageModel => scriptedModel([]).model;
+export const noModels = (): NamedModel[] => [{ id: 'none', model: scriptedModel([]).model }];

@@ -7,11 +7,11 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { allowedActions, nextStatus } from '../src/domain/lifecycle';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
-import { noModel } from './scripted-model';
+import { noModels } from './scripted-model';
 
 const { db, close } = testDb();
 afterAll(close);
-const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() });
+const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, models: noModels() });
 const h = SEED.harbor;
 const s = SEED.sakura;
 

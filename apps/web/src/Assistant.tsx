@@ -129,6 +129,7 @@ export function Assistant() {
             <p className="bubble user">{t.user}</p>
             <div className="bubble bot">
               <p>{t.result.reply === '' ? '(no reply)' : t.result.reply}</p>
+              <p className="muted">Model: <code>{t.result.model}</code>{t.result.fallbackUsed ? ' (fallback)' : ''}</p>
               {t.result.stoppedBy !== TurnResultStoppedBy.model && <p className="notice notice-warn">Stopped by: {t.result.stoppedBy}</p>}
               {t.result.proposals.map((p) => (
                 <Proposal key={p.id} proposal={p} outcome={outcomes.get(p.id)} busy={confirming !== null} onConfirm={() => void confirm(p.id)} />

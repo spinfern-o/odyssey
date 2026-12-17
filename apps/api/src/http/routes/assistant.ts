@@ -3,6 +3,7 @@ import type { OpenAPIHono } from '@hono/zod-openapi';
 import { runTurn } from '../../agent/run';
 import { turnInputSchema, turnResultSchema } from '../../agent/schemas';
 import type { AppDeps, AppEnv } from '../../app';
+import { DomainError } from '../../domain/errors';
 import { requireTenant } from '../auth';
 import { errorEnvelope } from '../errors';
 import { proposalView } from './proposals';
@@ -22,12 +23,14 @@ export function registerAssistant(app: OpenAPIHono<AppEnv>, deps: AppDeps): void
         200: json('The turn: reply, every tool call with its result, and proposals read from the database', turnResultSchema.extend({ proposals: z.array(proposalView) }).openapi('TurnResult')),
         401: json('Missing or invalid bearer token', errorEnvelope),
         413: json('Request body too large', errorEnvelope),
+        503: json('No language model is configured', errorEnvelope),
         422: json('Validation failed', errorEnvelope),
       },
     }),
     async (c) => {
+      if (deps.models.length === 0) throw new DomainError('ASSISTANT_UNAVAILABLE', 'No language model is configured; set GROQ_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY');
       const { messages } = c.req.valid('json');
-      return c.json(await runTurn({ db: deps.db, ctx: c.var.tenant, clock: deps.clock, model: deps.model }, messages), 200);
+      return c.json(await runTurn({ db: deps.db, ctx: c.var.tenant, clock: deps.clock, models: deps.models }, messages), 200);
     },
   );
 }

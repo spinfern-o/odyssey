@@ -4,7 +4,6 @@ allowBuilds:
   esbuild: true
   workerd: true
 minimumReleaseAgeExclude:
-  - '@ai-sdk/anthropic@4.0.122'
   - '@ai-sdk/gateway@4.0.171'
   - '@ai-sdk/provider-utils@5.0.94'
   - '@ai-sdk/provider@4.0.42'
@@ -12,3 +11,5 @@ minimumReleaseAgeExclude:
   - '@cloudflare/workers-utils@0.66.0'
   - miniflare@5.20261210.1
   - wrangler@4.175.0
+  - '@ai-sdk/google@4.0.143'
+  - '@ai-sdk/groq@4.0.97'

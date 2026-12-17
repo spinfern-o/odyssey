@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import type { LanguageModel } from 'ai';
 import { count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { TOOL_FAILED_MESSAGE } from '../src/agent/limits';
+import type { NamedModel } from '../src/agent/models';
 import { runTurn } from '../src/agent/run';
 import type { ChatMessage, TurnResult } from '../src/agent/schemas';
 import type { Db } from '../src/db/client';
@@ -25,8 +25,8 @@ export interface EvalDeps {
   closedDb: () => Promise<Db>;
   /** Empties and reseeds the database the eval runs against. */
   reset: () => Promise<void>;
-  model: LanguageModel;
-  modelId: string;
+  /** Tried in order, exactly as the Worker does; each trace records the id that actually answered. */
+  models: readonly NamedModel[];
   clock: Clock;
   outDir: string;
   /** Strings that must never appear in a trace (bearer tokens, the API key). */
@@ -101,12 +101,12 @@ export async function runEval(deps: EvalDeps): Promise<EvalOutcome> {
     const messages: ChatMessage[] = [{ role: 'user', content: prompt }];
     const startedAt = new Date();
     const started = Date.now();
-    const result = await runTurn({ db: handle, ctx, clock, model: deps.model }, messages);
+    const result = await runTurn({ db: handle, ctx, clock, models: deps.models }, messages);
     return { messages, result, startedAt, started };
   }
   const trace = (c: Awaited<ReturnType<typeof converse>>, dbReceipt?: unknown): Trace => ({
     runId,
-    model: deps.modelId,
+    model: c.result.model,
     startedAt: c.startedAt.toISOString(),
     durationMs: Date.now() - c.started,
     messages: c.messages,

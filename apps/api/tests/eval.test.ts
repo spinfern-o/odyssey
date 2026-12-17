@@ -51,8 +51,7 @@ async function run(s: Script, closedDb?: () => Promise<Db>) {
         return closed.db;
       }),
     reset: () => resetDb(db),
-    model: sm.model,
-    modelId: 'scripted-model',
+    models: [{ id: 'scripted-model', model: sm.model }],
     clock: clock.now,
     outDir,
     secrets: DEMO_TOKENS,

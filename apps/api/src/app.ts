@@ -1,7 +1,7 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
-import type { LanguageModel } from 'ai';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import type { NamedModel } from './agent/models';
 import type { Db } from './db/client';
 import type { Clock } from './domain/clock';
 import { DomainError } from './domain/errors';
@@ -20,8 +20,8 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export interface AppDeps {
   db: Db;
   clock: Clock;
-  /** The assistant's language model; tests pass a scripted mock. */
-  model: LanguageModel;
+  /** The assistant's models in fallback order (empty: the assistant answers 503); tests pass scripted mocks. */
+  models: readonly NamedModel[];
 }
 
 export interface AppEnv {

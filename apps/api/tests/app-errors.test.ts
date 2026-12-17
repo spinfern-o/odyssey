@@ -3,12 +3,12 @@ import { afterAll, expect, test } from 'vitest';
 import { createApp } from '../src/app';
 import { DomainError, errorEnvelopeSchema } from '../src/domain/errors';
 import { call, fixedClock, OPEN_INSTANT, testDb } from './helpers';
-import { noModel } from './scripted-model';
+import { noModels } from './scripted-model';
 
 const { db, close } = testDb();
 afterAll(close);
 
-const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() });
+const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, models: noModels() });
 
 const strictRoute = createRoute({
   method: 'post',
