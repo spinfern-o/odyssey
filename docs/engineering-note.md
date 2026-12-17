@@ -60,3 +60,8 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Typescript is pinned at 6.0.3 because typescript-eslint 8.76 supports `<6.1.0` (7.x is out of range).
 - `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` lists 8 packages (ai, @ai-sdk/*, wrangler, miniflare, @cloudflare/workers-utils) because those releases are newer than pnpm's minimum release age. Remove the list once they age past it.
 - `ai` has a pnpm build/skill approval pending (`pnpm approve`); it is intentionally not approved.
+- A proposal persisted as `conflicted` because its payload is corrupt still reads as 409 `PROPOSAL_CONFLICT` on GET, since there is no trustworthy preview to show. The panel treats 409 on read as "conflicted, ask again".
+- Seed values (prices, fees, minimums, hours, prep time) are retyped as literals across about 34 test assertions instead of being imported from the seed data.
+- The dev database URL is typed separately in `.dev.vars.example`, `drizzle.config.ts` and `apps/api/scripts`; a shared `LOCAL_DEV_URL` was not introduced.
+- Route OpenAPI response keys (401, 404, 409, 410, 422) are typed by hand in each route rather than derived from the status table in `http/errors.ts`.
+- There is no Postgres role confined to `ody_test`; the guard is the URL check (exact name, loopback, no query) plus `current_database()` in `resetDb`.

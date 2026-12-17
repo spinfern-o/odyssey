@@ -571,7 +571,7 @@ test('racing menu patches: one wins', ...)
   - Routes:
     - `GET /proposals/{id}`
     - `POST /proposals/{id}/confirm` (no request body schema): applied → 200 `{receipt}`, conflicted → 409 `PROPOSAL_CONFLICT`, expired → 410 `PROPOSAL_EXPIRED`
-  - Proposal TTL: 10 min.
+  - Proposal TTL: 10 min (`PROPOSAL_TTL_MS`, exported from `propose.ts`).
 
 - [ ] **Step 1: Write the failing tests** (proposals created by calling the domain `propose*` directly)
 
@@ -597,7 +597,7 @@ test('invalid transition rejected at propose time', ...) // completed order canc
 - [ ] **Step 3: Implement `confirmProposal`**
 
   One outer transaction:
-  - `SELECT … FOR UPDATE` the proposal (scoped), parsing `payload` with `proposalPayloadSchema`.
+  - `SELECT … FOR UPDATE` the proposal (scoped), decoding it with `decodeStoredProposal` (payload, row kind and target together).
   - `applied` → return the stored outcome, parsed from `outcome`. `conflicted` or `expired` → return that status.
   - Past `expires_at` → update to `expired` and return.
   - `decodeStoredProposal` returns null → update to `conflicted` in this transaction and return; the target is not touched.

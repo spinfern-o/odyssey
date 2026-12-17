@@ -107,7 +107,7 @@ db/schema.ts (Drizzle)
 - Codes: `UNAUTHORIZED`, `NOT_FOUND`, `VALIDATION_FAILED`, `INELIGIBLE` (details: reason list), `QUOTE_EXPIRED`, `QUOTE_CHANGED` (details: new totals), `IDEMPOTENCY_CONFLICT`, `QUOTE_ALREADY_USED`, `STALE_VERSION` (details: current version), `INVALID_TRANSITION`, `PROPOSAL_EXPIRED`, `PROPOSAL_CONFLICT`, `INTERNAL`.
 - Domain functions throw `DomainError`. A throw inside a transaction rolls it back. The one exception is `confirm`, which must commit a status change and still report failure (see Proposals).
 - Postgres deadlock or serialization errors (40P01, 40001) map to `INTERNAL`. The lock order below is meant to make them impossible.
-- `http/errors.ts` maps code to status (401, 404, 422, 422, 410, 409, 409, 409, 409, 409, 410, 409, 500). It is the only place that knows HTTP statuses.
+- `http/errors.ts` maps each code to its HTTP status. It is the only place that knows HTTP statuses; see it for the table.
 - The agent's tool wrapper catches `DomainError` and returns `{ ok: false, code, message }` to the model. Unknown errors become `INTERNAL` with a generic message. SQL text, stacks and tokens never reach a response or the model.
 - A Zod validation failure from a route goes through a `defaultHook` that produces the same envelope with `VALIDATION_FAILED`.
 
