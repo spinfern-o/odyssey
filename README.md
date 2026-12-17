@@ -194,38 +194,7 @@ Result on 2026-12-16: 4 of 4 PASS.
 | `ODY_MODEL`, `ODY_FALLBACK_MODEL` | optional; leave blank for `openai/gpt-oss-120b` and `gemini-3.6-flash` |
 | `DATABASE_URL` | already set in the example file |
 
-Keys never go in the repo.
-
-## API examples
-
-The panel covers settings, orders and the assistant; these cover the rest. Run them after `pnpm db:reset` with the API up.
-
-```bash
-API=http://localhost:8787; H='Authorization: Bearer demo-harbor'; S='Authorization: Bearer demo-sakura'; J='Content-Type: application/json'
-
-# Open Harbor all week so you can order at any hour (a normal settings change, version 1 to 2)
-HOURS=$(jq -nc '[range(0;7)|{weekday:.,opensMin:0,closesMin:1439}]')
-curl -s -X PATCH $API/settings -H "$H" -H "$J" -d "{\"expectedVersion\":1,\"patch\":{\"hours\":$HOURS}}" | jq .version
-
-# Get a quote, then place the order (sending the same Idempotency-Key again returns the same order)
-CUSTOMER=00000003-0000-4000-8000-000000000001; ITEM=00000002-0000-4000-8000-000000000001
-QUOTE=$(curl -s -X POST $API/quotes -H "$H" -H "$J" \
-  -d "{\"customerId\":\"$CUSTOMER\",\"mode\":\"delivery\",\"items\":[{\"menuItemId\":\"$ITEM\",\"quantity\":2}]}" | jq -r .id)
-ORDER=$(curl -s -X POST $API/orders -H "$H" -H "$J" -H 'Idempotency-Key: demo-order-1' -d "{\"quoteId\":\"$QUOTE\"}" | jq -r .id)
-
-# Order details and history, then cancel it
-curl -s $API/orders/$ORDER -H "$H" | jq '.status, .events, .allowedActions'
-curl -s -X POST $API/orders/$ORDER/actions -H "$H" -H "$J" -d '{"action":"cancel","expectedVersion":1}' | jq .
-
-# The other restaurant cannot see it
-curl -s $API/orders/$ORDER -H "$S" | jq .error.code   # NOT_FOUND
-
-# Change a menu item's price, add a customer
-curl -s -X PATCH $API/menu-items/$ITEM -H "$H" -H "$J" -d '{"expectedVersion":1,"patch":{"priceCents":1200}}' | jq .priceCents
-curl -s -X POST $API/customers -H "$H" -H "$J" -d '{"name":"Test Customer"}' | jq .
-```
-
-Every route is described in `apps/api/openapi.json`.
+API keys are not inside the repo.
 
 ## Assumptions
 
@@ -246,7 +215,7 @@ Every route is described in `apps/api/openapi.json`.
 
 The full list is in the engineering note.
 
-## Repo map
+## Repo map in case this helps
 
 - `apps/api/src/domain`: business rules (no web or AI code)
 - `apps/api/src/http`: routes and error codes
