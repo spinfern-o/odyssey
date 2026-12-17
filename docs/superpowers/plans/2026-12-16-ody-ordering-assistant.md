@@ -23,7 +23,7 @@
 - A foreign ID and an absent ID return the same 404 `NOT_FOUND`.
 - Error envelope: `{ error: { code, message, details? } }`. The status mapping exists only in `apps/api/src/http/errors.ts`.
 - Lock order in any transaction: `restaurant_settings` row → `opening_hours` → `menu_items` (by id) → `orders`. The one exception is `confirmProposal`, which locks its `proposals` row first and then calls a write. No other path locks proposals, so this can't form a cycle.
-- Tests use the database `ody_test` only. The helper refuses any URL whose database isn't exactly `ody_test` (`TEST_DB_NAME`) on a loopback host, or that has a query string or fragment. `resetDb` checks `current_database()` on its connection before truncating.
+- Tests use the database `ody_test` only. The helper refuses any URL whose database isn't exactly `ody_test` (`TEST_DB_NAME`) on a loopback host on port 54329 (`LOCAL_DB_PORT`), or that has a query string or fragment. `resetDb` checks `current_database()` on its connection before truncating.
 - Fixed default test instant: `OPEN_INSTANT = 2026-03-26T12:00:00Z` (Thursday; both seed restaurants are open).
 - Pin exact dependency versions (no `^`).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -128,7 +128,7 @@ Blocker and major findings go back through the fix round, using a fresh implemen
     - `fixedClock(iso: string): { now: Clock; set(iso: string): void }`
     - `call(app, token: string | null, method, path, body?, headers?): Promise<{ status: number; body: unknown }>`
     - `OPEN_INSTANT`
-  - Root scripts: `pnpm db:up`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm contracts`, `pnpm check` (= typecheck && lint && contracts && test), `pnpm smoke`.
+  - Root scripts: `pnpm db:up`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm contracts`, `pnpm check` (= `pnpm -r typecheck && pnpm lint && pnpm contracts && pnpm test`), `pnpm smoke`.
 
 - [ ] **Step 1: Scaffold the workspace and Postgres**
 
@@ -191,7 +191,7 @@ test('openapi document lists /ready', () => {
   - `@typescript-eslint/consistent-type-assertions: ['error', { assertionStyle: 'never' }]` (allow `as const` via the rule's default exemption);
   - `@typescript-eslint/no-non-null-assertion: error`;
   - `no-restricted-imports` zones for `domain/**` and `agent/**`, exactly as in Global Constraints;
-  - a `no-restricted-syntax` ban on `JSON.parse` outside `apps/api/src/http/json.ts` (that file is created later if needed; it parses through a Zod schema).
+  - a `no-restricted-syntax` ban on `JSON.parse`; the one exempt file is `apps/web/vite.config.ts`, which reads repo-owned JSON at build time and narrows it field by field.
 
   Prove the rules work with throwaway probe files:
   - `apps/api/src/domain/_probe.ts` containing `import { Hono } from 'hono'; const x = {} as { a: number }; JSON.parse('1');`
@@ -203,7 +203,7 @@ test('openapi document lists /ready', () => {
 
   - Install `ai` and `@ai-sdk/anthropic`. Run `node -e "import('ai/test').then(m=>console.log(Object.keys(m)))"` from `apps/api`. Record the mock model class name (for example `MockLanguageModelV3`) in the engineering note. Task 8 uses it.
   - `scripts/smoke-worker.sh`:
-    - starts `wrangler dev --port 8787` in the background;
+    - starts `wrangler dev` in the background; the port is read from `apps/api/wrangler.jsonc` (`dev.port`), the one place it is defined;
     - polls `GET /ready` for up to 30 s;
     - asserts `{"database":"ok"}`;
     - kills wrangler.
@@ -772,7 +772,7 @@ test('redacts tokens and phones deeply', () => {
   The script:
   - refuses to run without `ANTHROPIC_API_KEY`;
   - resets and seeds the dev DB (`ody`), never `ody_test`;
-  - runs three conversations with the real model and saves `{ model, startedAt, durationMs, messages, result, dbReceipt? }`, redacted, to `traces/`.
+  - runs three conversations and a failure case (four verdicts) with the real model and saves `{ model, startedAt, durationMs, messages, result, dbReceipt? }`, redacted, to `traces/`.
 
   The three conversations:
   1. Sakura: "Why can't customers place delivery orders right now?"
@@ -783,7 +783,7 @@ test('redacts tokens and phones deeply', () => {
 
 - [ ] **Step 3: Run the eval (needs the user's key)**
 
-  The controller asks the user to put `ANTHROPIC_API_KEY` in `apps/api/.dev.vars` (never in chat or git), then runs `pnpm eval`. Expected: three trace files and three PASS lines. If the user can't provide a key, record "live evidence missing" as unfinished in the README and the engineering note. Don't fabricate traces.
+  The controller asks the user to put `ANTHROPIC_API_KEY` in `apps/api/.dev.vars` (never in chat or git), then runs `pnpm eval`. Expected: three trace files and four PASS lines. If the user can't provide a key, record "live evidence missing" as unfinished in the README and the engineering note. Don't fabricate traces.
 
 - [ ] **Step 4: Write `README.md` and finish `docs/engineering-note.md`**
 
@@ -804,8 +804,10 @@ test('redacts tokens and phones deeply', () => {
   Run:
 
   ```bash
-  git clone . /private/tmp/ody-clean && cd /private/tmp/ody-clean && pnpm install --frozen-lockfile && pnpm db:setup && pnpm check && pnpm smoke
+  git clone . ~/ody-clean && cd ~/ody-clean && pnpm install --frozen-lockfile && pnpm db:setup && pnpm check && pnpm smoke
   ```
+
+  Clone under the home directory, not `/private/tmp`: Docker VMs such as Colima do not share that path, so compose's bind mount of `docker/init.sql` becomes an empty directory and Postgres exits. A clone has no `.dev.vars`; `cp apps/api/.dev.vars.example apps/api/.dev.vars` before `pnpm smoke`.
 
   Expected: exit 0. Paste the summary into the engineering note.
 

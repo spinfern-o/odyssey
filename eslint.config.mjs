@@ -28,17 +28,17 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // Restricted syntax, applied everywhere except the two files that read repo-owned JSON at build time and
-    // narrow it field by field. Scoped by file (not by switching the rule off in an override) because an override
+    // Restricted syntax, applied everywhere except the one file that reads repo-owned JSON at build time and
+    // narrows it field by field. Scoped by file (not by switching the rule off in an override) because an override
     // with an empty selector list would inherit this one's options; new selectors go in this block's list.
     files: ['**/*.{ts,tsx,mjs}'],
-    ignores: ['apps/api/src/http/json.ts', 'apps/web/vite.config.ts'],
+    ignores: ['apps/web/vite.config.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
           selector: "CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
-          message: 'JSON.parse is unchecked. Parse through a Zod schema (apps/api/src/http/json.ts).',
+          message: 'JSON.parse is unchecked. Parse through a Zod schema.',
         },
       ],
     },

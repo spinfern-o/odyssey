@@ -13,7 +13,7 @@ the spec's "Calls made by Claude" and from the design questions the decision age
 - **Money is integer cents** in the database, domain, API and tool inputs; euros appear only in previews and the UI.
 - **Tenant isolation is structural.** The bearer token resolves server-side (hashed in the database) to one
   `TenantContext`; every domain function takes it and filters on it. Child tables carry `restaurant_id` in composite
-  foreign keys on every child table (12 `foreignKey` declarations in `db/schema.ts`), so a row cannot reference another tenant's parent even by
+  foreign keys (11 in `db/schema.ts`), so a row cannot reference another tenant's parent even by
   mistake. A restaurant id supplied by a client or the model is never read.
 - **Business rules live in one place.** `domain/**` has no HTTP, Hono or AI imports. Eligibility (`evaluate`) is the
   same pure function behind quotes, submit and the assistant's diagnosis, so the agent explains blockers with the
@@ -29,9 +29,10 @@ the spec's "Calls made by Claude" and from the design questions the decision age
 - **Lifecycle is a table, clients send actions.** `pending: accept, reject, cancel`; `accepted: complete, cancel`;
   terminal states have none. `UPDATE ... WHERE version = expected` plus an event row in one transaction. Order detail
   carries `allowedActions` from the same table, so the UI keeps no copy.
-- **Agent boundary.** The agent may import exactly one domain module, `domain/assistant.ts`, a facade bound to one
-  tenant that exposes reads and proposals only. No quote, submit, write or confirm function is reachable from
-  `agent/**`; ESLint allow-lists the imports and a test lints in memory to prove it. The model never supplies a version
+- **Agent boundary.** `agent/**` may import `domain/assistant.ts` for behaviour (a facade bound to one tenant that
+  exposes reads and proposals only) and `domain/schemas.ts` and `domain/errors.ts` for types and constants only. ESLint
+  allow-lists exactly these (plus `ai`, `@ai-sdk/*`, `zod` and its own files) and a test lints in memory to prove it. No
+  quote, submit, write or confirm function is reachable. The model never supplies a version
   or a restaurant id. Customer notes and item descriptions go to the model only under an `untrusted` key.
 - **Proposals and confirm.** A proposal stores the normalized change, the observed version (read by the server) and an
   expiry. `POST /proposals/{id}/confirm` is the only route that writes one, takes no body, locks the proposal row and
@@ -80,14 +81,13 @@ Two operators change the same observed order, settings or menu item.
 
 ## Tested model
 
-`claude-sonnet-5-5` is the default (`DEFAULT_MODEL_ID`, override with `ODY_MODEL`). **Not yet run live**: no trace files
-exist in `traces/` and the id has not been checked against the provider. Run `pnpm eval` with a key to confirm; the
-traces it writes record the model id they were produced with. The ordinary suite and the eval plumbing run on a scripted
+`claude-sonnet-5-5` is the default (`DEFAULT_MODEL_ID`, override with `ODY_MODEL`). **Not yet run live** (see Open
+items); the traces `pnpm eval` writes record the model id they were produced with. The ordinary suite and the eval plumbing run on a scripted
 mock model and need no credentials.
 
 ## Verification
 
-- `pnpm test`: 202 tests on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
+- `pnpm test`: 229 tests in 16 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
 - Clean-checkout run (2026-12-16, clone of commit 770e516, fresh Docker volume): `pnpm install --frozen-lockfile` ok;
   `pnpm db:setup` ok ("Migrated and seeded"); `pnpm check` ok (typecheck, lint, contracts, 16 test files, 202 tests);
   `pnpm smoke` printed `smoke ok` after `cp apps/api/.dev.vars.example apps/api/.dev.vars`, which the README tells a new
@@ -96,7 +96,14 @@ mock model and need no credentials.
   ("could not read from input file: Is a directory") and the container exited. It is an environment limit, not a repo
   bug; the clone was repeated under the home directory. (2) `pnpm smoke` without `.dev.vars` returns 500 on `/ready`
   (no `DATABASE_URL` for the Worker); with the example copied it passes.
-- Not done: the live eval, and a browser smoke of the panel.
+- Not done: see Open items.
+
+## Open items
+
+- **Live evidence.** `pnpm eval` has not been run against a real model, so `traces/` holds no trace files and the default
+  model id has not been checked against its provider. The tested model stays "not yet run live" until a real trace exists.
+- **Browser smoke of the panel.** Not done; the panel was only exercised over HTTP through the Vite proxy. Three checks are
+  left by hand: the Harbor delivery fee shows 250, a cancel adds an event, and two tabs produce a `STALE_VERSION`.
 
 ## Known limitations
 
@@ -112,10 +119,11 @@ Tooling and supply chain
 - `.openapi()` is installed on zod when `@hono/zod-openapi` first loads, so a test that imports agent or domain schemas
   before `src/app` gets `errorEnvelopeSchema.openapi is not a function` (`agent.test.ts` and `eval.test.ts` import the
   app first).
-- The `JSON.parse` lint ban is scoped by file (`**/*.{ts,tsx,mjs}` minus `http/json.ts` and `vite.config.ts`); a new
-  restricted syntax must be added to that block's list, and the two exempt files are exempt from it too.
-- There is no Postgres role confined to `ody_test`; the guard is the URL check (exact name, loopback, no query) plus
-  `current_database()` on the reset connection.
+- The `JSON.parse` lint ban is scoped by file (`**/*.{ts,tsx,mjs}` minus `apps/web/vite.config.ts`); a new restricted
+  syntax must be added to that block's list, and the exempt file is exempt from it too.
+- There is no Postgres role confined to `ody_test`; the guard is the URL check (exact name, loopback host, port 54329, no
+  query or fragment) plus `current_database()` on the connection before any migration or truncate. An SSH tunnel or port
+  forward bound to the local port would still look local.
 - The local database address is written in `compose.yaml`, `docker/init.sql` and `.dev.vars.example`, and once in code
   (`src/lib/local-db.ts`); the README, not code, ties them together.
 - `db:reset` empties tables (`TRUNCATE ... RESTART IDENTITY CASCADE`) and reseeds rather than dropping the database.
@@ -126,7 +134,6 @@ Tooling and supply chain
 
 Agent
 
-- The default model id has not been checked against the provider; the live eval confirms it or `ODY_MODEL` sets another.
 - A proposal persisted as `conflicted` because its payload is corrupt reads as 409 `PROPOSAL_CONFLICT` on GET (there is
   no trustworthy preview). An applied proposal whose stored outcome no longer parses returns 409 on confirm while GET
   still shows `applied`, and nothing is logged. The panel treats 409 on read as "conflicted, ask again".
@@ -157,8 +164,6 @@ Tests and duplication
 
 Panel
 
-- The panel was not browser-tested; only an HTTP-level smoke through the Vite proxy ran. The three by-hand checks (Harbor
-  fee 250, a cancel adds an event, a two-tab `STALE_VERSION`) are still to do.
 - The order list load is not cancellable; a slow response after a tenant switch is dropped only because the panel remounts.
 - Server error messages are rendered verbatim by the panel (as text, never HTML).
 
@@ -241,5 +246,5 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Fix round 2 (2026-12-16): confirm refuses a live transition other than the stored fromStatus→toStatus and an unreadable applied receipt (409); test DB guard also requires a loopback host and no query/fragment; boundary test lints in memory; SSOT pass (WEEKDAY_NAMES, isExpired, QUOTE_TTL_MS in lib/ttl.ts, MAX_CENTS, PROPOSAL_TTL_MS).
 - Task 8 (2026-12-16): assistant via `domain/assistant.ts` facade (lint allow-list unchanged), `agent/limits.ts` for every bound and reply, `POST /assistant/turn`. 24 scripted-model tests assert DB state and captured prompts. Mutation checks: leaking the driver error, dropping the `untrusted` wrapper and raising the step limit each failed the suite; the leak check first passed by mistake (SQL text, not a connection message, was leaking), so the test now asserts the exact generic message and no `Failed query` in prompts. Commits 0473c41, 798c9bb, d64c3c2.
 - Task 8 fix round (2026-12-16; spec, SSOT, security: 0 blocker/0 major, 13 minor items fixed): in-flight dedupe of identical tool calls, per-proposal safe re-reads, MAX_RECORDED_STEPS cap with marker, stoppedBy 'empty', refusing calls after abort, tool names/messages/limits single-sourced, MAX_BODY_BYTES exported, `.DS_Store` untracked. New tests failed before the fix (dedupe: 3 rows; unreadable proposal: DomainError / 409; cap: 50 steps; empty: 'model'; 413: MAX_BODY_BYTES missing). Coverage tests that already passed were checked by mutation: removing the cache fails dedupe and retry tests. Commits 53986b6, 91f673b, 2565cca, e14276e.
-- Task 9 (2026-12-16): web panel (token picker, Settings, Orders, Assistant) on the Orval client only; labels in the picker map to the two demo tokens in `tokens.ts` (tokens never reach the DOM), money through `format.ts`, enums and error codes from generated constants. Typecheck, build and lint pass; no browser smoke was run (no `.dev.vars` access, shared DB), so the three Step 3 checks (Harbor fee 250, cancel adds an event, two-tab STALE_VERSION) are still to do by hand. Order action buttons show every generated action because the contract has no allowed-actions field; the server's INVALID_TRANSITION is shown on a wrong click.
-- Task 10 (2026-12-16): `redact` (7 tests), `db:reset` and one shared loopback/database-name guard (`src/lib/local-db.ts`, used by `db:setup`, `db:reset`, `eval`, `drizzle.config.ts` and the test helper), `eval` split into a tested library (`scripts/eval-run.ts`, scripted-model plumbing tests, 3 negative cases) and a thin real-model entry (`scripts/eval.ts`, not run), README, this note. Carry-overs from the Task 9 re-review: proxy key `^/api/(?!/)`, port and limits must be positive integers (port at most 65535), and the `JSON.parse` ban is now scoped by file instead of switching `no-restricted-syntax` off. Found while testing: the clean clone could not start Postgres under `/private/tmp` (Colima does not share it); the clone check was repeated under the home directory. Mutation checks: removing `redact` from the trace writer fails the token/phone test; a no-op proposal made the first clarification test pass vacuously (the mutation had already set the delivery minimum to 20), so every eval case now starts from a fresh reseed.
+- Task 9 (2026-12-16): web panel (token picker, Settings, Orders, Assistant) on the Orval client only; labels in the picker map to the two demo tokens in `tokens.ts` (tokens never reach the DOM), money through `format.ts`, enums and error codes from generated constants. Typecheck, build and lint pass; no browser smoke was run (no `.dev.vars` access, shared DB), so the three Step 3 checks (Harbor fee 250, cancel adds an event, two-tab STALE_VERSION) are still to do by hand. Order action buttons were first rendered from every generated action; commit 2539acb added `allowedActions` to order detail, so the buttons now follow the server's list (INVALID_TRANSITION is still shown if a click races a change).
+- Task 10 (2026-12-16): `redact`, `db:reset` and one shared loopback/database-name guard (`src/lib/local-db.ts`, used by `db:setup`, `db:reset`, `eval`, `drizzle.config.ts` and the test helper), `eval` split into a tested library (`scripts/eval-run.ts`, scripted-model plumbing tests with negative cases) and a thin real-model entry (`scripts/eval.ts`, not run), README, this note. Carry-overs from the Task 9 re-review: proxy key `^/api/(?!/)`, port and limits must be positive integers (port at most 65535), and the `JSON.parse` ban is now scoped by file instead of switching `no-restricted-syntax` off. Found while testing: the clean clone could not start Postgres under `/private/tmp` (Colima does not share it); the clone check was repeated under the home directory. Mutation checks: removing `redact` from the trace writer fails the token/phone test; a no-op proposal made the first clarification test pass vacuously (the mutation had already set the delivery minimum to 20), so every eval case now starts from a fresh reseed.
