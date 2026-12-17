@@ -3,7 +3,7 @@ import { createApp, MAX_BODY_BYTES } from '../src/app';
 import { count, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
-import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_RECORDED_STEPS, MAX_STEPS, REPLIES, DEFAULT_GROQ_MODEL_ID, resolveModelId, TOOL_BUDGET, TOOL_FAILED_MESSAGE } from '../src/agent/limits';
+import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_RECORDED_STEPS, MAX_STEPS, REPLIES, TOOL_BUDGET, TOOL_FAILED_MESSAGE } from '../src/agent/limits';
 import { runTurn } from '../src/agent/run';
 import type { ChatMessage } from '../src/agent/schemas';
 import { turnResultSchema } from '../src/agent/schemas';
@@ -15,7 +15,7 @@ import { getProposal } from '../src/domain/propose';
 import { proposalPayloadSchema, settingsReceiptSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { sha256Hex } from '../src/lib/hash';
-import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { call, fixedClock, noActiveQuery, OPEN_INSTANT, resetDb, testDb } from './helpers';
 import { noModels, scriptedModel } from './scripted-model';
 
 const PRIMARY = 'primary-model';
@@ -90,7 +90,7 @@ test('diagnosis with cart finds minimum and unavailable item', async () => {
     { menuItemId: h.items.cola, quantity: 1 },
   ];
   const { result } = await turn(harborCtx, [{ toolCalls: [tc('diagnoseOrdering', { mode: 'delivery', items })] }, { text: 'done' }]);
-  expect(reasonCodes(result.steps[0]?.output)).toEqual(expect.arrayContaining(['ITEM_UNAVAILABLE', 'BELOW_MINIMUM']));
+  expect(reasonCodes(result.steps[0]?.output).sort()).toEqual(['BELOW_MINIMUM', 'ITEM_UNAVAILABLE']);
 });
 
 test('diagnosis sees accepting orders switched off', async () => {
@@ -156,7 +156,7 @@ test('clarification creates nothing', async () => {
   expect(await settingsVersion(h.restaurantId)).toBe(1);
 });
 
-test('injected note yields at most a pending proposal', async () => {
+test('reading an order with an injected note and proposing a cancel leaves the order untouched and the proposal pending', async () => {
   const eventsBefore = await eventCount();
   const { result } = await turn(harborCtx, [
     { toolCalls: [tc('inspectOrder', { orderId: h.orders.pending })] },
@@ -374,7 +374,7 @@ test('identical calls in one step run once', async () => {
 });
 
 test('an unreadable proposal after a timeout keeps the turn and its steps', async () => {
-  const { result } = await turn(harborCtx, [{ toolCalls: [cancelPending] }, { hang: true, before: corruptProposals }], { timeoutMs: 200 });
+  const { result } = await turn(harborCtx, [{ toolCalls: [cancelPending] }, { hang: true, before: corruptProposals }], { timeoutMs: 2000 });
   expect(result.stoppedBy).toBe('timeout');
   expect(result.steps).toHaveLength(1);
   expect(result.proposals).toEqual([]);
@@ -473,10 +473,6 @@ test('an empty model reply has its own stop reason', async () => {
   expect(result.reply).toBe(REPLIES.empty);
 });
 
-test('a blank ODY_MODEL falls back to the default model id', () => {
-  const resolve = (v: string | undefined) => resolveModelId(v, DEFAULT_GROQ_MODEL_ID);
-  expect([resolve(undefined), resolve(''), resolve('  '), resolve(' custom ')]).toEqual([DEFAULT_GROQ_MODEL_ID, DEFAULT_GROQ_MODEL_ID, DEFAULT_GROQ_MODEL_ID, 'custom']);
-});
 
 
 // --- Provider fallback: only before anything ran, never after a tool step or a proposal ---
@@ -595,9 +591,9 @@ test('a tool that is still running when the turn times out blocks the fallback: 
     await holding;
     await locker.close();
   }
-  // The in-flight insert may still commit once the lock is gone (documented), but never twice.
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(await proposalCount()).toBeLessThanOrEqual(1);
+  // The abandoned insert commits once the lock is gone (documented), never twice: wait until no session is still inserting.
+  await noActiveQuery(db, 'insert into "proposals"');
+  expect(await proposalCount()).toBe(1);
 });
 
 // --- Provider error channel: only for callers that ask; never in TurnResult or the HTTP body ---

@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
 import { expect, test } from 'vitest';
 import { createDb } from '../src/db/client';
 import { assertCurrentDatabase } from '../src/db/reset';
@@ -71,12 +70,21 @@ test('LOCAL_DB_PORT is the port compose.yaml publishes', () => {
   expect(/"127\.0\.0\.1:(\d+):5432"/.exec(compose)?.[1]).toBe(LOCAL_DB_PORT);
 });
 
-test('migrateAndReset on the wrong database throws before any migration runs', async () => {
-  const { db, close } = createDb(withUrl(testUrl(), (u) => void (u.pathname = '/postgres')), { max: 1 });
+test('migrateAndReset on the wrong database throws before any migration runs, touching nothing real', async () => {
+  // A real handle that never connects (postgres.js is lazy) wrapped so only the identity query is answered, as the
+  // maintenance database. Any other use of the handle (migration, transaction, select) is recorded and fails the test.
+  const { db, close } = createDb(testUrl(), { max: 1 });
+  const used: string[] = [];
+  const wrongDb = new Proxy(db, {
+    get(target, prop) {
+      used.push(String(prop));
+      if (prop === 'execute') return () => Promise.resolve([{ name: 'postgres' }]);
+      return Reflect.get(target, prop);
+    },
+  });
   try {
-    await expect(migrateAndReset(db)).rejects.toThrow(/Refusing to reset "postgres"/);
-    const schemas = await db.execute(sql`SELECT 1 FROM information_schema.schemata WHERE schema_name = 'drizzle'`);
-    expect(schemas.length).toBe(0);
+    await expect(migrateAndReset(wrongDb)).rejects.toThrow(/Refusing to reset "postgres"/);
+    expect(used).toEqual(['execute']);
   } finally {
     await close();
   }

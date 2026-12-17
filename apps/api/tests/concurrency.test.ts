@@ -7,7 +7,7 @@ import { errorEnvelopeSchema } from '../src/domain/errors';
 import { patchMenuItem } from '../src/domain/menu.write';
 import { MAX_CENTS, menuItemSchema, quoteViewSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
-import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { call, fixedClock, lockWaiter, OPEN_INSTANT, resetDb, testDb } from './helpers';
 import { noModels } from './scripted-model';
 
 const { db, close } = testDb();
@@ -88,18 +88,6 @@ test('stale settings version returns current state', async () => {
   expect(await getSettings(db, ctx)).toMatchObject({ deliveryFeeCents: 300, version: 2 });
 });
 
-/** Resolves once another session's statement matching the fragment is blocked on a lock: a known point mid-transaction. */
-async function lockWaiter(queryFragment: string): Promise<void> {
-  for (let i = 0; i < 200; i += 1) {
-    const rows = await db.execute(
-      sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid() AND position(${queryFragment} in query) > 0`,
-    );
-    if (rows.length > 0) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error(`no session blocked on a lock while running ${queryFragment}`);
-}
-
 test('settings read sees settings and hours from one snapshot', async () => {
   const a = testDb();
   const b = testDb();
@@ -109,7 +97,7 @@ test('settings read sees settings and hours from one snapshot', async () => {
       // Holding the hours table makes the reader stop mid-read; then commit a change to both tables.
       await tx.execute(sql`LOCK TABLE opening_hours IN ACCESS EXCLUSIVE MODE`);
       read = getSettings(a.db, ctx);
-      await lockWaiter('opening_hours');
+      await lockWaiter(db, 'opening_hours');
       await tx.update(restaurantSettings).set({ deliveryFeeCents: 999, version: 2 }).where(eq(restaurantSettings.restaurantId, h.restaurantId));
       await tx
         .update(openingHours)
@@ -148,7 +136,7 @@ test('settings patch waits for in-flight submit', async () => {
         finished.push('submit');
         return r;
       });
-      await lockWaiter('"menu_items"');
+      await lockWaiter(db, '"menu_items"');
       // Client B raises the fee mid-submit. It must queue behind A's settings lock, not slip in.
       patch = call(createApp({ db: b.db, clock: clock.now, models: noModels() }), h.token, 'PATCH', '/settings', {
         expectedVersion: 1,
@@ -157,7 +145,7 @@ test('settings patch waits for in-flight submit', async () => {
         finished.push('patch');
         return r;
       });
-      await lockWaiter('update "restaurant_settings"');
+      await lockWaiter(db, 'update "restaurant_settings"');
     }); // commits, releasing the menu row: A finishes, then B
     await holder;
     const [submitted, patched] = await Promise.all([submit, patch]);
