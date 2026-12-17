@@ -1,9 +1,5 @@
 # Ody: restaurant ordering backend and operations assistant
 
-Hi Antoine and Ody administration,
-
-I hope you are doing well, this is my Software Developer Assignment for Odyssey.
-
 This is an ordering API for restaurants with an AI assistant that helps the operator run it with a small panel on top. Each restaurant will only see its own data and the assistant can propose changes, yet nothing will ever change until the operator presses confirm.
 
 The brief is in [`docs/assignment.md`](docs/assignment.md). Decisions, limitations, time spent and how I directed the coding agents are in [`docs/engineering-note.md`](docs/engineering-note.md).
@@ -14,7 +10,7 @@ The brief is in [`docs/assignment.md`](docs/assignment.md). Decisions, limitatio
   live run of the assistant against a real model (4 of 4 cases pass; traces in `traces/`).
 - **Checked by hand:** every panel screen in a browser on 2026-12-16 (settings, orders, assistant, both restaurants).
 - **Not done:** see [Limitations](#limitations). Nothing is deployed; everything runs on your machine.
-- **Time:** about 3.5 hours, including time spent waiting on coding agents and researching architecture before directing what the model will undergo.
+- **Time:** about 4 hours, including time spent waiting on coding agents and researching architecture before directing what the model will undergo.
 - **Tested model:** `openai/gpt-oss-120b` on Groq, with `gemini-3.6-flash` on Google as the fallback.
 
 ## Stack
