@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { createDb } from '../src/db/client';
 import type { Db } from '../src/db/client';
-import { resetDatabase } from '../src/db/reset';
+import { assertCurrentDatabase, resetDatabase } from '../src/db/reset';
 import { assertDevUrl, DEFAULT_DEV_URL, DEV_DB_NAME } from '../src/lib/local-db';
 
 /** DATABASE_URL, or the local default; refused unless it is the dev database on a loopback host (never ody_test). */
@@ -22,6 +22,7 @@ export const migrateDb = (db: Db): Promise<void> => migrate(db, { migrationsFold
 
 /** Migrate, then empty every table and reseed: the same demo data every time. */
 export async function migrateAndReset(db: Db): Promise<void> {
+  await assertCurrentDatabase(db, DEV_DB_NAME); // before any migration touches the database
   await migrateDb(db);
   await resetDatabase(db, DEV_DB_NAME);
 }

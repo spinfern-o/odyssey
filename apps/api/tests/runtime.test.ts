@@ -2,6 +2,7 @@ import { URL } from 'node:url';
 import { expect, test } from 'vitest';
 import { buildOpenApiDocument, createApp } from '../src/app';
 import { createDb } from '../src/db/client';
+import { DEFAULT_DEV_URL, DEV_DB_NAME } from '../src/lib/local-db';
 import { assertTestUrl, call, DEFAULT_TEST_URL, fixedClock, OPEN_INSTANT, resetDb, testDb, testUrl } from './helpers';
 import { noModel } from './scripted-model';
 
@@ -17,26 +18,33 @@ test('ready reports database ok', async () => {
   }
 });
 
+const variant = (base: string, edit: (u: URL) => void): string => {
+  const u = new URL(base);
+  edit(u);
+  return u.toString();
+};
 const REFUSED_URLS = [
-  'postgres://ody:ody@localhost:54329/ody',
+  DEFAULT_DEV_URL,
   // Another project's test database is still the wrong target.
-  'postgres://ody:ody@localhost:54329/billing_test',
-  'postgres://ody:ody@db.staging:5432/ody_test',
+  variant(DEFAULT_TEST_URL, (u) => void (u.pathname = '/billing_test')),
+  variant(DEFAULT_TEST_URL, (u) => void (u.hostname = 'db.staging')),
+  variant(DEFAULT_TEST_URL, (u) => void (u.port = '5432')),
   // libpq-style parameters can redirect the connection after the path check.
-  'postgres://ody:ody@localhost:54329/ody_test?host=db.staging',
-  'postgres://ody:ody@localhost:54329/ody_test?dbname=prod',
-  'postgres://ody:ody@localhost:54329/ody_test?dbname=ody',
-  'postgres://ody:ody@localhost:54329/ody_test#prod',
+  `${DEFAULT_TEST_URL}?host=db.staging`,
+  `${DEFAULT_TEST_URL}?dbname=prod`,
+  `${DEFAULT_TEST_URL}?dbname=${DEV_DB_NAME}`,
+  `${DEFAULT_TEST_URL}#prod`,
   // WHATWG URL strips tab/CR/LF, so the parsed host looks local while postgres.js sees the raw string.
-  'postgres://ody:ody@local\thost:54329/ody_test',
-  'postgres://ody:ody@localhost:54329/ody_test\n',
+  DEFAULT_TEST_URL.replace('localhost', 'local\thost'),
+  `${DEFAULT_TEST_URL}\n`,
 ];
 
-test.each(REFUSED_URLS)('test helper refuses %s', (url) => {
+test.each(REFUSED_URLS)('test helper refuses %j', (url) => {
   expect(() => assertTestUrl(url)).toThrow(/Refusing/);
 });
 
-test.each(['postgres://ody:ody@127.0.0.1:54329/ody_test', 'postgres://ody:ody@[::1]:54329/ody_test'])('test helper accepts loopback %s', (url) => {
+test.each(['127.0.0.1', '[::1]'])('test helper accepts loopback %s', (host) => {
+  const url = variant(DEFAULT_TEST_URL, (u) => void (u.hostname = host));
   expect(assertTestUrl(url)).toBe(url);
 });
 
