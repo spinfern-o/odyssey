@@ -3,10 +3,11 @@ import { expect, test } from 'vitest';
 import { buildOpenApiDocument, createApp } from '../src/app';
 import { createDb } from '../src/db/client';
 import { assertTestUrl, call, DEFAULT_TEST_URL, fixedClock, OPEN_INSTANT, resetDb, testDb, testUrl } from './helpers';
+import { noModel } from './scripted-model';
 
 test('ready reports database ok', async () => {
   const { db, close } = testDb();
-  const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now });
+  const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() });
   try {
     const res = await call(app, null, 'GET', '/ready');
     expect(res.status).toBe(200);
@@ -59,7 +60,7 @@ test('reset refuses a connection to an unexpected database before any destructiv
 test('openapi document lists /ready', async () => {
   const { db, close } = testDb();
   try {
-    const doc = buildOpenApiDocument(createApp({ db, clock: fixedClock(OPEN_INSTANT).now }));
+    const doc = buildOpenApiDocument(createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() }));
     expect(doc.paths?.['/ready']).toBeDefined();
   } finally {
     await close();

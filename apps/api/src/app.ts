@@ -1,10 +1,12 @@
 import { OpenAPIHono, z } from '@hono/zod-openapi';
+import type { LanguageModel } from 'ai';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db/client';
 import type { Clock } from './domain/clock';
 import { DomainError } from './domain/errors';
 import { codeForHttpException, envelope, statusFor } from './http/errors';
+import { registerAssistant } from './http/routes/assistant';
 import { registerCatalog } from './http/routes/catalog';
 import { registerOrders } from './http/routes/orders';
 import { registerProposals } from './http/routes/proposals';
@@ -15,6 +17,8 @@ import { registerWrites } from './http/routes/writes';
 export interface AppDeps {
   db: Db;
   clock: Clock;
+  /** The assistant's language model; tests pass a scripted mock. */
+  model: LanguageModel;
 }
 
 export interface AppEnv {
@@ -63,6 +67,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerOrders(app, deps);
   registerWrites(app, deps);
   registerProposals(app, deps);
+  registerAssistant(app, deps);
   return app;
 }
 

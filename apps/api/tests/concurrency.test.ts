@@ -8,11 +8,12 @@ import { patchMenuItem } from '../src/domain/menu.write';
 import { MAX_CENTS, menuItemSchema, quoteViewSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { noModel } from './scripted-model';
 
 const { db, close } = testDb();
 afterAll(close);
 const clock = fixedClock(OPEN_INSTANT);
-const app = createApp({ db, clock: clock.now });
+const app = createApp({ db, clock: clock.now, model: noModel() });
 const h = SEED.harbor;
 const ctx = { restaurantId: h.restaurantId };
 
@@ -32,7 +33,7 @@ async function withTwoClients(fn: (a: ReturnType<typeof createApp>, b: ReturnTyp
   const c1 = testDb();
   const c2 = testDb();
   try {
-    await fn(createApp({ db: c1.db, clock: clock.now }), createApp({ db: c2.db, clock: clock.now }));
+    await fn(createApp({ db: c1.db, clock: clock.now, model: noModel() }), createApp({ db: c2.db, clock: clock.now, model: noModel() }));
   } finally {
     await Promise.all([c1.close(), c2.close()]);
   }
@@ -143,13 +144,13 @@ test('settings patch waits for in-flight submit', async () => {
     // Client C holds the menu row, so A's real submitOrder stops after its settings FOR SHARE, at the menu lock.
     const holder = c.db.transaction(async (tx) => {
       await tx.select({ id: menuItems.id }).from(menuItems).where(eq(menuItems.id, h.items.margherita)).for('update');
-      submit = call(createApp({ db: a.db, clock: clock.now }), h.token, 'POST', '/orders', { quoteId }, { 'Idempotency-Key': 'key-inflight-01' }).then((r) => {
+      submit = call(createApp({ db: a.db, clock: clock.now, model: noModel() }), h.token, 'POST', '/orders', { quoteId }, { 'Idempotency-Key': 'key-inflight-01' }).then((r) => {
         finished.push('submit');
         return r;
       });
       await lockWaiter('"menu_items"');
       // Client B raises the fee mid-submit. It must queue behind A's settings lock, not slip in.
-      patch = call(createApp({ db: b.db, clock: clock.now }), h.token, 'PATCH', '/settings', {
+      patch = call(createApp({ db: b.db, clock: clock.now, model: noModel() }), h.token, 'PATCH', '/settings', {
         expectedVersion: 1,
         patch: { deliveryFeeCents: 450, deliveryMinCents: 3000 },
       }).then((r) => {

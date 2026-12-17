@@ -10,11 +10,12 @@ import { MAX_CENTS, settingsSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { patchSettings } from '../src/domain/settings.write';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { noModel } from './scripted-model';
 
 const { db, close } = testDb();
 afterAll(close);
 const clock = fixedClock(OPEN_INSTANT);
-const app = createApp({ db, clock: clock.now });
+const app = createApp({ db, clock: clock.now, model: noModel() });
 const h = SEED.harbor;
 const ctx = { restaurantId: h.restaurantId };
 

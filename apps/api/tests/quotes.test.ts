@@ -7,6 +7,7 @@ import { errorEnvelopeSchema } from '../src/domain/errors';
 import { loadCart } from '../src/domain/cart.read';
 import { quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
+import { noModel } from './scripted-model';
 import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
@@ -20,7 +21,7 @@ beforeEach(async () => {
   baseLines = await lineCount();
 });
 
-const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now });
+const app = createApp({ db, clock: fixedClock(OPEN_INSTANT).now, model: noModel() });
 const h = SEED.harbor;
 const s = SEED.sakura;
 
@@ -116,7 +117,7 @@ test('delivery disabled at sakura', async () => {
 });
 
 test('closed restaurant', async () => {
-  const closedApp = createApp({ db, clock: fixedClock('2026-03-30T12:00:00Z').now });
+  const closedApp = createApp({ db, clock: fixedClock('2026-03-30T12:00:00Z').now, model: noModel() });
   const res = await call(closedApp, s.token, 'POST', '/quotes', {
     customerId: s.customers.kenji,
     mode: 'pickup',
