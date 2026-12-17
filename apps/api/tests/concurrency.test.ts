@@ -1,4 +1,4 @@
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../src/app';
 import { menuItems, openingHours, orderEvents, orders, restaurantSettings } from '../src/db/schema';
@@ -85,6 +85,43 @@ test('stale settings version returns current state', async () => {
   const e = err(res.body);
   expect(e).toMatchObject({ code: 'STALE_VERSION', details: { currentVersion: 2, current: { deliveryFeeCents: 300, version: 2 } } });
   expect(await getSettings(db, ctx)).toMatchObject({ deliveryFeeCents: 300, version: 2 });
+});
+
+/** Resolves once some other session is queued for a lock on the table: a known point inside its statement. */
+async function lockWaiterOn(table: string): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    const rows = await db.execute(sql`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = ${table}::regclass`);
+    if (rows.length > 0) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`no session waited for a lock on ${table}`);
+}
+
+test('settings read sees settings and hours from one snapshot', async () => {
+  const a = testDb();
+  const b = testDb();
+  try {
+    let read: ReturnType<typeof getSettings> | undefined;
+    await b.db.transaction(async (tx) => {
+      // Holding the hours table makes the reader stop mid-read; then commit a change to both tables.
+      await tx.execute(sql`LOCK TABLE opening_hours IN ACCESS EXCLUSIVE MODE`);
+      read = getSettings(a.db, ctx);
+      await lockWaiterOn('opening_hours');
+      await tx.update(restaurantSettings).set({ deliveryFeeCents: 999, version: 2 }).where(eq(restaurantSettings.restaurantId, h.restaurantId));
+      await tx
+        .update(openingHours)
+        .set({ opensMin: 18 * 60 })
+        .where(and(eq(openingHours.restaurantId, h.restaurantId), eq(openingHours.weekday, 5)));
+    });
+    const seen = await read;
+    expect({ version: seen?.version, fee: seen?.deliveryFeeCents, friday: seen?.hours.find((w) => w.weekday === 5)?.opensMin }).toEqual({
+      version: 2,
+      fee: 999,
+      friday: 18 * 60,
+    });
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
 });
 
 test('settings patch waits for in-flight submit', async () => {
