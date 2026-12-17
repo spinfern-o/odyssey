@@ -1147,6 +1147,153 @@
             ]
           }
         ]
+      },
+      "TurnResult": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string"
+          },
+          "stoppedBy": {
+            "type": "string",
+            "enum": [
+              "model",
+              "step_limit",
+              "tool_limit",
+              "timeout",
+              "error"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "input": {},
+                "output": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
+                        "data": {}
+                      },
+                      "required": [
+                        "ok"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHORIZED",
+                            "NOT_FOUND",
+                            "VALIDATION_FAILED",
+                            "INELIGIBLE",
+                            "QUOTE_EXPIRED",
+                            "QUOTE_CHANGED",
+                            "IDEMPOTENCY_CONFLICT",
+                            "QUOTE_ALREADY_USED",
+                            "STALE_VERSION",
+                            "INVALID_TRANSITION",
+                            "PROPOSAL_EXPIRED",
+                            "PROPOSAL_CONFLICT",
+                            "PAYLOAD_TOO_LARGE",
+                            "INTERNAL",
+                            "TOOL_LIMIT",
+                            "UNKNOWN_TOOL",
+                            "INVALID_TOOL_INPUT"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "ok",
+                        "code",
+                        "message"
+                      ]
+                    }
+                  ]
+                },
+                "ok": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "tool",
+                "output",
+                "ok"
+              ]
+            }
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposalView"
+            }
+          }
+        },
+        "required": [
+          "reply",
+          "stoppedBy",
+          "steps",
+          "proposals"
+        ]
+      },
+      "TurnInput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "required": [
+                "role",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -2030,6 +2177,67 @@
           },
           "410": {
             "description": "The proposal expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assistant/turn": {
+      "post": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The turn: reply, every tool call with its result, and proposals read from the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body too large",
             "content": {
               "application/json": {
                 "schema": {

@@ -13,6 +13,8 @@ const json = <T extends z.ZodType>(description: string, schema: T) => ({
   content: { 'application/json': { schema } },
 });
 const idParam = z.object({ id: z.uuid() }).strict();
+/** The one OpenAPI ProposalView; the assistant route reuses it so web gets a single type. */
+export const proposalView = proposalViewSchema.openapi('ProposalView');
 
 /** Operator reads and confirms proposals. Nothing here creates one: only the assistant's tools propose. */
 export function registerProposals(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
@@ -32,7 +34,7 @@ export function registerProposals(app: OpenAPIHono<AppEnv>, deps: AppDeps): void
       middleware: [tenant] as const,
       request: { params: idParam },
       responses: {
-        200: json('Proposal with its preview', proposalViewSchema.openapi('ProposalView')),
+        200: json('Proposal with its preview', proposalView),
         ...common,
         409: json('The stored proposal is inconsistent and can never be applied', errorEnvelope),
       },

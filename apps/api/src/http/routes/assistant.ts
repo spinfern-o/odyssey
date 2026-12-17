@@ -1,11 +1,11 @@
-import { createRoute } from '@hono/zod-openapi';
-import type { z } from '@hono/zod-openapi';
+import { createRoute, z } from '@hono/zod-openapi';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import { runTurn } from '../../agent/run';
 import { turnInputSchema, turnResultSchema } from '../../agent/schemas';
 import type { AppDeps, AppEnv } from '../../app';
 import { requireTenant } from '../auth';
 import { errorEnvelope } from '../errors';
+import { proposalView } from './proposals';
 
 const json = <T extends z.ZodType>(description: string, schema: T) => ({ description, content: { 'application/json': { schema } } });
 
@@ -19,7 +19,7 @@ export function registerAssistant(app: OpenAPIHono<AppEnv>, deps: AppDeps): void
       middleware: [requireTenant(deps.db)] as const,
       request: { body: { required: true, content: { 'application/json': { schema: turnInputSchema.openapi('TurnInput') } } } },
       responses: {
-        200: json('The turn: reply, every tool call with its result, and proposals read from the database', turnResultSchema.openapi('TurnResult')),
+        200: json('The turn: reply, every tool call with its result, and proposals read from the database', turnResultSchema.extend({ proposals: z.array(proposalView) }).openapi('TurnResult')),
         401: json('Missing or invalid bearer token', errorEnvelope),
         413: json('Request body too large', errorEnvelope),
         422: json('Validation failed', errorEnvelope),

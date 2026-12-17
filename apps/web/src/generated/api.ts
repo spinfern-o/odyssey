@@ -24,7 +24,9 @@ import type {
   Settings,
   SettingsPatchCommand,
   SettingsReceipt,
-  SubmitOrder
+  SubmitOrder,
+  TurnInput,
+  TurnResult
 } from './model';
 
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
@@ -886,4 +888,59 @@ export const postProposalsIdConfirm = async (id: string, options?: RequestInit):
 
   const data: postProposalsIdConfirmResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as postProposalsIdConfirmResponse
+}
+
+
+
+export type postAssistantTurnResponse200 = {
+  data: TurnResult
+  status: 200
+}
+
+export type postAssistantTurnResponse401 = {
+  data: ErrorEnvelope
+  status: 401
+}
+
+export type postAssistantTurnResponse413 = {
+  data: ErrorEnvelope
+  status: 413
+}
+
+export type postAssistantTurnResponse422 = {
+  data: ErrorEnvelope
+  status: 422
+}
+
+export type postAssistantTurnResponseSuccess = (postAssistantTurnResponse200) & {
+  headers: Headers;
+};
+export type postAssistantTurnResponseError = (postAssistantTurnResponse401 | postAssistantTurnResponse413 | postAssistantTurnResponse422) & {
+  headers: Headers;
+};
+
+export type postAssistantTurnResponse = (postAssistantTurnResponseSuccess | postAssistantTurnResponseError)
+
+export const getPostAssistantTurnUrl = () => {
+
+
+
+
+  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/assistant/turn`
+}
+
+export const postAssistantTurn = async (turnInput: TurnInput, options?: RequestInit): Promise<postAssistantTurnResponse> => {
+
+  const res = await fetch(getPostAssistantTurnUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', turnInput, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: postAssistantTurnResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as postAssistantTurnResponse
 }
