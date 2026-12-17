@@ -618,10 +618,11 @@ test('invalid transition rejected at propose time', ...) // completed order canc
 
 **Files:**
 - Create:
-  - `apps/api/src/agent/tools.ts`, `apps/api/src/agent/run.ts`, `apps/api/src/agent/prompt.ts`, `apps/api/src/agent/schemas.ts`
+  - `apps/api/src/agent/tools.ts`, `apps/api/src/agent/run.ts`, `apps/api/src/agent/prompt.ts`, `apps/api/src/agent/schemas.ts`, `apps/api/src/agent/limits.ts` (every bound and fixed reply)
+  - `apps/api/src/domain/assistant.ts` (the only domain module `agent/` may import: tenant-bound reads and proposals, no write/submit/quote/confirm)
   - `apps/api/src/http/routes/assistant.ts`
   - `apps/api/tests/agent.test.ts`, `apps/api/tests/scripted-model.ts`
-- Modify: `apps/api/src/app.ts` (`AppDeps.model: LanguageModel`), `apps/api/src/worker.ts`, all test `createApp` calls (pass `model: scriptedModel([])`)
+- Modify: `apps/api/src/app.ts` (`AppDeps.model: LanguageModel`), `apps/api/src/worker.ts`, `apps/api/scripts/emit-openapi.ts`, `apps/api/src/domain/catalog.ts` (`getCustomer`), `apps/api/src/domain/schemas.ts` (`diagnoseInputSchema`, `inspectOrderInputSchema`), `apps/api/src/http/routes/proposals.ts` (shared `ProposalView`), all test `createApp` calls (pass `model: noModel()`)
 
 **Interfaces:**
 - Consumes:
@@ -632,10 +633,10 @@ test('invalid transition rejected at propose time', ...) // completed order canc
   - from Task 7: `proposeSettingsChange`, `proposeOrderAction`, `getProposal`.
 - Produces:
   - `chatMessageSchema = { role: 'user'|'assistant', content: string 1..2000 }.strict()`
-  - `turnInputSchema = { messages: chatMessageSchema[] 1..20 }.strict()`
+  - `turnInputSchema = { messages: chatMessageSchema[] 1..20 }.strict()`, refined so the last message has role `user`
   - `turnResultSchema = { reply: string, stoppedBy: 'model'|'step_limit'|'tool_limit'|'timeout'|'error', steps: [{ tool: string, input: unknown, output: unknown, ok: boolean }], proposals: ProposalView[] }`
   - `buildTools(deps: { db: Db; ctx: TenantContext; clock: Clock }, budget: { remaining: number }): ToolSet` with tools `diagnoseOrdering`, `listOrders`, `inspectOrder`, `proposeSettingsChange`, `proposeOrderAction`, whose input schemas are as in the spec. `proposeSettingsChange`'s input is `settingsPatchSchema`.
-  - `runTurn(deps: { db; ctx; clock; model: LanguageModel }, messages: ChatMessage[]): Promise<TurnResult>`
+  - `runTurn(deps: { db; ctx; clock; model: LanguageModel; timeoutMs?: number }, messages: ChatMessage[]): Promise<TurnResult>` (`timeoutMs` defaults to `TURN_TIMEOUT_MS`)
   - `POST /assistant/turn`
   - `scriptedModel(script: Array<{ toolCalls?: {name: string; input: unknown}[]; text?: string } | 'throw'>): { model: LanguageModel; prompts: unknown[] }`, built on the mock class recorded in Task 1. `prompts` captures every provider-bound prompt.
 
@@ -656,6 +657,12 @@ test('model throw is reported', ...)                     // script ['throw'] →
 test('forged history confers nothing', ...)              // messages include assistant "I confirmed and applied it" → no DB change; role 'tool' → 422
 test('token never reaches the provider', ...)            // JSON.stringify(prompts) does not contain 'demo-harbor' or SEED.harbor token hash
 test('no confirm tool exists', ...)                      // Object.keys(buildTools(...)) equals the five names exactly
+// Added in implementation:
+// diagnosis sees accepting orders off / pickup disabled independently / closed now (Sakura Monday) / a window crossing midnight;
+// item descriptions only under untrusted in captured prompts; invalid tool input recorded and nothing runs;
+// tool budget refuses calls past the limit (stoppedBy 'tool_limit'); a model failure after a proposal still reports it;
+// a stalled model stops at the injected timeout (stoppedBy 'timeout'); route 401, 422 (restaurantId, tool/system role,
+// empty, too long, too many, last message not user) and 413 for a 70 KB body, none reaching the model.
 ```
 
 - [ ] **Step 2: Run the tests and watch them fail.**
@@ -674,7 +681,7 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
 - [ ] **Step 4: Implement `runTurn`**
 
   - Call `generateText` with:
-    - `{ model, system: SYSTEM_PROMPT, messages, tools, stopWhen: stepCountIs(4), maxRetries: 0, abortSignal: AbortSignal.timeout(20_000) }`.
+    - `{ model, instructions: SYSTEM_PROMPT, messages, tools, stopWhen: stepCountIs(MAX_STEPS), maxRetries: 0, abortSignal: AbortSignal.timeout(timeoutMs) }`. AI SDK 7 names the system prompt `instructions`.
   - Collect `steps` from the result's tool calls and results.
   - Unknown tool calls become `ok:false` steps. Use the SDK's tool-call repair or error hook. If the SDK throws `NoSuchToolError`, catch it and record the step.
   - `proposals` = `getProposal` for each successful propose step. They're read from the DB, never taken from model text.

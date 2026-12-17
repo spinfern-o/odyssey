@@ -54,6 +54,7 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - `wrangler dev` smoke (`pnpm smoke`) proves the Worker path with `nodejs_compat` and postgres.js.
 - Audit fix round (2026-12-16): one stored-proposal decoder for reads and confirm (corrupt or mismatched rows → 409 / persisted `conflicted`), per-weekday hours previews, expiry derived on GET; DB bound to loopback; `resetDb` checks `current_database()` = `ody_test`; settings read in one statement; the in-flight-submit test drives real `POST /orders` vs `PATCH /settings` (fails if submit's `FOR SHARE` is removed).
 - Fix round 2 (2026-12-16): confirm refuses a live transition other than the stored fromStatus→toStatus and an unreadable applied receipt (409); test DB guard also requires a loopback host and no query/fragment; boundary test lints in memory; SSOT pass (WEEKDAY_NAMES, isExpired, QUOTE_TTL_MS in lib/ttl.ts, MAX_CENTS, PROPOSAL_TTL_MS).
+- Task 8 (2026-12-16): assistant via `domain/assistant.ts` facade (lint allow-list unchanged), `agent/limits.ts` for every bound and reply, `POST /assistant/turn`. 24 scripted-model tests assert DB state and captured prompts. Mutation checks: leaking the driver error, dropping the `untrusted` wrapper and raising the step limit each failed the suite; the leak check first passed by mistake (SQL text, not a connection message, was leaking), so the test now asserts the exact generic message and no `Failed query` in prompts. Commits 0473c41, 798c9bb, d64c3c2.
 
 ## Known limitations
 
@@ -67,3 +68,6 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Route OpenAPI response keys (401, 404, 409, 410, 422) are typed by hand in each route rather than derived from the status table in `http/errors.ts`.
 - There is no Postgres role confined to `ody_test`; the guard is the URL check (exact name, loopback, no query) plus `current_database()` in `resetDb`.
 - An applied proposal whose stored outcome no longer parses returns 409 `PROPOSAL_CONFLICT` on confirm while GET still shows it as `applied`, and nothing is logged.
+- The default model id `claude-sonnet-5-5` (`DEFAULT_MODEL_ID`, `.dev.vars.example`) has not been checked against the provider; Task 10's live eval confirms it or sets `ODY_MODEL`.
+- `.openapi()` is installed on zod when `@hono/zod-openapi` first loads. A test that imports agent or domain schemas before `src/app` gets `errorEnvelopeSchema.openapi is not a function`; `agent.test.ts` imports the app first.
+- Assistant steps record invalid tool calls (unknown tool, bad input) with the raw input string from the model, and within one model step they are listed before that step's executed calls.
