@@ -13,7 +13,7 @@ the spec's "Calls made by Claude" and from the design questions the decision age
 - **Money is integer cents** in the database, domain, API and tool inputs; euros appear only in previews and the UI.
 - **Tenant isolation is structural.** The bearer token resolves server-side (hashed in the database) to one
   `TenantContext`; every domain function takes it and filters on it. Child tables carry `restaurant_id` in composite
-  foreign keys (order lines, events, quotes, proposals), so a row cannot reference another tenant's parent even by
+  foreign keys on every child table (12 `foreignKey` declarations in `db/schema.ts`), so a row cannot reference another tenant's parent even by
   mistake. A restaurant id supplied by a client or the model is never read.
 - **Business rules live in one place.** `domain/**` has no HTTP, Hono or AI imports. Eligibility (`evaluate`) is the
   same pure function behind quotes, submit and the assistant's diagnosis, so the agent explains blockers with the
@@ -165,22 +165,19 @@ Panel
 ## Time spent
 
 About 4 hours of wall-clock for agent-assisted work: the first commit is at 16:27 and the work was finished around 20:35
-the same day (UTC-5), from `git log` timestamps. It includes planning, ten implementation tasks, three review rounds per
-task, and the clean-checkout run. It is an approximation, not measured effort, and includes time waiting for agents.
+the same day (UTC-5), from `git log` timestamps. It includes planning, ten implementation tasks, spec, security and SSOT review rounds, and the clean-checkout run. It is an approximation, not measured effort, and includes time waiting for agents.
 
 ## Directing and verifying coding agents
 
-**1. A security check that passed for the wrong reason (Task 8, commit 798c9bb).** The implementer's test for "database
-errors never reach the model" was green on first run. I asked the reviewer to mutate the code (leak the driver error)
-rather than trust the pass; the mutation was not caught, because the text that leaked was the SQL query text, not a
-connection message, and the test pattern looked only for the latter. The finding went back as a defect in the test, not
-the code. Regression: `tool failure is reported, not hidden` in `apps/api/tests/agent.test.ts` now asserts the exact
+**1. A security check that passed for the wrong reason (Task 8, commit 798c9bb).** The test for "database errors never
+reach the model" was green on first run. Mutating the code (leaking the driver error) is how it was checked rather than
+trusting the pass; the first leak check passed by mistake, because the text that leaked was the SQL query text, not a
+connection message, and the test pattern looked only for the latter. The defect was in the test, not the code. Regression: `tool failure is reported, not hidden` in `apps/api/tests/agent.test.ts` now asserts the exact
 generic message (`{ ok: false, code: 'INTERNAL', message: TOOL_FAILED_MESSAGE }`) and that no provider-bound prompt
 matches `/Failed query|restaurant_settings|CONNECTION|ECONN/i`; with the leak reintroduced it fails. Two further
 mutations (dropping the `untrusted` wrapper, raising the step limit) each failed the suite.
 
-**2. A review finding turned into a failing test first (Task 8 fix round, commit 91f673b).** The adversarial reviewer
-noted that a model can emit the same tool call three times in one step and get three proposals. I had the new test
+**2. A review finding turned into a failing test first (Task 8 fix round, commit 91f673b).** The Task 8 review found that a model can emit the same tool call three times in one step and get three proposals. I had the new test
 written and run before any fix: `identical calls in one step run once` failed with 3 proposal rows. Only then was the
 in-flight dedupe added (the shared promise per identical call). Regression: that test plus
 `a retried failing call returns the cached failure and does not run again`; removing the cache fails both. The same
