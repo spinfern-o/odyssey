@@ -108,7 +108,7 @@ mock model and need no credentials.
 
 - `pnpm test`: 299 tests in 17 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
 - Clean-checkout run (2026-12-16, clone of commit f514aa8, fresh Docker volume): `pnpm install --frozen-lockfile` ok;
-  `pnpm db:setup` ok ("Migrated and seeded"); `pnpm check` ok (typecheck, lint, contracts, 16 test files, 202 tests);
+  `pnpm db:setup` ok ("Migrated and seeded"); `pnpm check` ok (typecheck, lint, contracts, 16 test files, 202 tests at that commit; now 17 files, 299 tests);
   `pnpm smoke` printed `smoke ok` after `cp apps/api/.dev.vars.example apps/api/.dev.vars`, which the README tells a new
   user to do. **Failures met on the way, honestly:** (1) the first clone under `/private/tmp` could not start Postgres:
   Colima does not share that path with its VM, so the bind-mounted `docker/init.sql` became an empty directory
@@ -198,7 +198,7 @@ Panel
 
 ## Time spent
 
-About 4 hours of wall-clock for agent-assisted work: the first commit is at 16:27 and the work was finished around 20:35
+About 5 hours of wall-clock for agent-assisted work: the first commit is at 16:27 and the last at 21:40
 the same day (UTC-5), from `git log` timestamps. It includes planning, ten implementation tasks, spec, security and SSOT review rounds, and the clean-checkout run. It is an approximation, not measured effort, and includes time waiting for agents.
 
 ## Directing and verifying coding agents
