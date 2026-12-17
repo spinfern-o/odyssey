@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { count, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../src/app';
@@ -8,6 +9,7 @@ import { loadCart } from '../src/domain/cart.read';
 import { quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 import { noModels } from './scripted-model';
+import { MAX_LINES, MAX_QUANTITY } from '../src/lib/cart-limits';
 import { QUOTE_TTL_MS } from '../src/lib/ttl';
 
 const { db, close } = testDb();
@@ -152,8 +154,8 @@ test('duplicate menu items in one cart rejected', async () => {
     customerId: h.customers.anna,
     mode: 'pickup',
     items: [
-      { menuItemId: h.items.cola, quantity: 99 },
-      { menuItemId: h.items.cola, quantity: 99 },
+      { menuItemId: h.items.cola, quantity: MAX_QUANTITY },
+      { menuItemId: h.items.cola, quantity: MAX_QUANTITY },
     ],
   });
   expect(res.status).toBe(422);
@@ -183,4 +185,17 @@ test('changing the timezone closes the restaurant at the fixed instant', async (
   const patched = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { timezone: 'America/New_York' } });
   expect(patched.status).toBe(200);
   await expectIneligible(await call(app, h.token, 'POST', '/quotes', body), 'CLOSED_AT_FULFILLMENT');
+});
+
+test('more than MAX_LINES lines is a 422 and nothing is persisted', async () => {
+  const items = Array.from({ length: MAX_LINES + 1 }, () => ({ menuItemId: randomUUID(), quantity: 1 }));
+  const res = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'pickup', items });
+  expect(res.status).toBe(422);
+  expect(errorEnvelopeSchema.parse(res.body).error.code).toBe('VALIDATION_FAILED');
+  expect(await quoteCount()).toBe(baseQuotes);
+});
+
+test('a quantity above MAX_QUANTITY is rejected as ineligible', async () => {
+  const res = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.cola, quantity: MAX_QUANTITY + 1 }] });
+  await expectIneligible(res, 'INVALID_QUANTITY');
 });

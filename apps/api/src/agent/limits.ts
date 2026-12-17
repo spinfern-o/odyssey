@@ -15,7 +15,16 @@ export const MAX_MESSAGES = 20;
 export const DEFAULT_GROQ_MODEL_ID = 'llama-3.3-70b-versatile';
 /** Fallback: used when ODY_FALLBACK_MODEL is unset or blank. */
 export const DEFAULT_GEMINI_MODEL_ID = 'gemini-3.6-flash';
-export const resolveModelId = (configured: string | undefined, defaultId: string): string => configured?.trim() || defaultId;
+/** A provider model id: letters, digits and . _ : -, optionally one "org/name" slash; no "..", at most 100 characters. */
+const MODEL_ID = /^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)?$/;
+/** Provider API keys are never model ids; a key pasted into the wrong variable must not reach a URL or a trace. */
+const KEY_SHAPED = /^(gsk_|AIza)/;
+export const isSafeModelId = (id: string): boolean => id.length <= 100 && MODEL_ID.test(id) && !id.includes('..') && !KEY_SHAPED.test(id);
+/** The configured id when it is safe, otherwise the default (never an error: a bad env value must not take the assistant down). */
+export const resolveModelId = (configured: unknown, defaultId: string): string => {
+  const id = typeof configured === 'string' ? configured.trim() : '';
+  return isSafeModelId(id) ? id : defaultId;
+};
 
 export const STOP_REASONS = ['model', 'empty', 'step_limit', 'tool_limit', 'timeout', 'error'] as const;
 export type StopReason = (typeof STOP_REASONS)[number];

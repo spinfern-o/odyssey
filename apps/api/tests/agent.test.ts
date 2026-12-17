@@ -1,6 +1,6 @@
 // First: loading the app installs zod's .openapi() before any domain schema is created.
 import { createApp, MAX_BODY_BYTES } from '../src/app';
-import { count, eq } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
 import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_RECORDED_STEPS, MAX_STEPS, REPLIES, DEFAULT_GROQ_MODEL_ID, resolveModelId, TOOL_BUDGET, TOOL_FAILED_MESSAGE } from '../src/agent/limits';
@@ -561,4 +561,41 @@ test('with no model configured the assistant answers 503 ASSISTANT_UNAVAILABLE, 
   expect(err(res.body).code).toBe('ASSISTANT_UNAVAILABLE');
   expect(await proposalCount()).toBe(0);
   expect((await call(app, null, 'POST', '/assistant/turn', { messages: ask('help') })).status).toBe(401);
+});
+
+test('a tool that is still running when the turn times out blocks the fallback: never two proposals', async () => {
+  // Hold an exclusive lock on proposals from another connection, so the propose tool's insert hangs past the timeout.
+  const locker = testDb();
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let locked: () => void = () => undefined;
+  const lockTaken = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const holding = locker.db.transaction(async (tx) => {
+    await tx.execute(sql`LOCK TABLE proposals IN ACCESS EXCLUSIVE MODE`);
+    locked();
+    await released;
+  });
+  try {
+    await lockTaken;
+    const a = scriptedModel([use('proposeOrderAction', { orderId: h.orders.pending, action: 'cancel' }), { text: 'never reached' }]);
+    const b = scriptedModel([use('proposeOrderAction', { orderId: h.orders.pending, action: 'cancel' }), { text: 'never reached' }]);
+    const result = await runTurn(
+      { db, ctx: harborCtx, clock: clock.now, models: [{ id: PRIMARY, model: a.model }, { id: FALLBACK, model: b.model }], timeoutMs: 300 },
+      ask('cancel it'),
+    );
+    expect(result).toMatchObject({ stoppedBy: 'timeout', model: PRIMARY, fallbackUsed: false, proposals: [] });
+    expect(result.steps.every((st) => !st.ok)).toBe(true);
+    expect(b.prompts).toHaveLength(0);
+  } finally {
+    release();
+    await holding;
+    await locker.close();
+  }
+  // The in-flight insert may still commit once the lock is gone (documented), but never twice.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(await proposalCount()).toBeLessThanOrEqual(1);
 });

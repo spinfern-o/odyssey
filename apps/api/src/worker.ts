@@ -1,15 +1,11 @@
 import { buildModels } from './agent/models';
+import type { ModelEnv } from './agent/models';
 import { createApp } from './app';
 import { createDb } from './db/client';
 
-interface Env {
+/** At least one model key enables the assistant (see MODEL_KEY_VARS); with none it answers 503. */
+interface Env extends ModelEnv {
   DATABASE_URL: string;
-  /** Primary provider. At least one of the two keys enables the assistant; with neither it answers 503. */
-  GROQ_API_KEY?: string;
-  /** Fallback provider (Gemini free tier). */
-  GOOGLE_GENERATIVE_AI_API_KEY?: string;
-  ODY_MODEL?: string;
-  ODY_FALLBACK_MODEL?: string;
 }
 
 export default {

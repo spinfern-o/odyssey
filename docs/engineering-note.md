@@ -98,7 +98,7 @@ mock model and need no credentials.
 
 ## Verification
 
-- `pnpm test`: 241 tests in 17 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
+- `pnpm test`: 273 tests in 17 files on real PostgreSQL 17 in `ody_test`, deterministic clock, scripted model.
 - Clean-checkout run (2026-12-16, clone of commit 770e516, fresh Docker volume): `pnpm install --frozen-lockfile` ok;
   `pnpm db:setup` ok ("Migrated and seeded"); `pnpm check` ok (typecheck, lint, contracts, 16 test files, 202 tests);
   `pnpm smoke` printed `smoke ok` after `cp apps/api/.dev.vars.example apps/api/.dev.vars`, which the README tells a new
@@ -116,6 +116,16 @@ mock model and need no credentials.
   free-tier rate limits and the tool-call behaviour of these models are unverified). The tested model stays "not yet run live" until a real trace exists.
 - **Browser smoke of the panel.** Not done; the panel was only exercised over HTTP through the Vite proxy. Three checks are
   left by hand: the Harbor delivery fee shows 250, a cancel adds an event, and two tabs produce a `STALE_VERSION`.
+
+- **Smaller duplicates left on purpose.** Money, HH:MM and weekday formatting exist in `apps/web/src/format.ts` and in `apps/api`
+  (cross-referenced by comments); the default model ids are repeated in prose in the README and this note (the code constants
+  in `agent/limits.ts` are the only copies that matter).
+- **No per-tenant rate limiting.** One tenant can use up the shared free-tier quota of both providers; a turn that hits a
+  429 first falls back, then ends honestly.
+- **Fallback latency.** A fallback after a first-call timeout can take up to twice the turn timeout, because each attempt has the full limits.
+- **A hung tool is abandoned, not cancelled.** A turn stops waiting for a tool that is still running when its timeout fires
+  (the step is recorded as `ABORTED` and the fallback is blocked), but the database work continues and may still commit one
+  proposal; the test shows it is never two.
 
 ## Known limitations
 
@@ -261,3 +271,4 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Task 9 (2026-12-16): web panel (token picker, Settings, Orders, Assistant) on the Orval client only; labels in the picker map to the two demo tokens in `tokens.ts` (tokens never reach the DOM), money through `format.ts`, enums and error codes from generated constants. Typecheck, build and lint pass; no browser smoke was run (no `.dev.vars` access, shared DB), so the three Step 3 checks (Harbor fee 250, cancel adds an event, two-tab STALE_VERSION) are still to do by hand. Order action buttons were first rendered from every generated action; commit 2539acb added `allowedActions` to order detail, so the buttons now follow the server's list (INVALID_TRANSITION is still shown if a click races a change).
 - Task 10 (2026-12-16): `redact`, `db:reset` and one shared loopback/database-name guard (`src/lib/local-db.ts`, used by `db:setup`, `db:reset`, `eval`, `drizzle.config.ts` and the test helper), `eval` split into a tested library (`scripts/eval-run.ts`, scripted-model plumbing tests with negative cases) and a thin real-model entry (`scripts/eval.ts`, not run), README, this note. Carry-overs from the Task 9 re-review: proxy key `^/api/(?!/)`, port and limits must be positive integers (port at most 65535), and the `JSON.parse` ban is now scoped by file instead of switching `no-restricted-syntax` off. Found while testing: the clean clone could not start Postgres under `/private/tmp` (Colima does not share it); the clone check was repeated under the home directory. Mutation checks: removing `redact` from the trace writer fails the token/phone test; a no-op proposal made the first clarification test pass vacuously (the mutation had already set the delivery minimum to 20), so every eval case now starts from a fresh reseed.
 - Task 10 provider switch (2026-12-16): Anthropic replaced by Groq (primary) and Gemini free tier (fallback), no paid or live call made. Fallback only before any tool step or proposal; `TurnResult` gained `model` and `fallbackUsed`; new `ASSISTANT_UNAVAILABLE` (503). Mutation check: dropping the "no tool step, no proposal" condition from the fallback test fails `a failure after a proposal is not retried on the next model` and `a failure after a read-only tool step is not retried either`. Part A of the batch: pinned local port, `assertCurrentDatabase` before any migration (a test shows no `drizzle` schema is created on the wrong database; running it earlier had migrated the maintenance database, which was cleaned up by hand), phone-aware `redact`, staged traces, pickup-minimum/quote-change/timezone/double-confirm tests (removing the pickup branch's minimum fails the quote and diagnosis tests), `MAX_QUANTITY`/`MAX_LINES` single sources.
+- Task 10 last round (2026-12-16): fallback guard also reads the tools' own budget (`toolsStarted`) and a tool stuck on the database no longer holds the turn past its timeout (race against the abort signal; before it, the turn waited for the lock and the new test deadlocked); model ids validated (an org/name slash is allowed because Groq ids such as `openai/gpt-oss-120b` need it, which the suggested pattern would reject); non-string env values and blank keys treated as unset; `redact` handles 0-led digit runs, dotted phones, cycles, key collisions and Map keys; `MODEL_KEY_VARS`, `NO_MODEL_MESSAGE` and `modelKeys` are single sources; drift tests for `.dev.vars.example` and `docker/init.sql`. Nested `hours` entries were already strict (`dayWindowSchema.strict()`), so that test passed on arrival.

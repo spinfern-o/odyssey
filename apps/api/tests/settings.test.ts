@@ -71,6 +71,13 @@ test('invalid hours rejected', async () => {
   expect(await current()).toEqual(before);
 });
 
+test('an unknown key inside an hours entry is rejected and nothing is written', async () => {
+  const before = await current();
+  const res = await patch({ expectedVersion: 1, patch: { hours: [{ weekday: 1, opensMin: 600, closesMin: 1200, open: true }] } });
+  expect(res.status).toBe(422);
+  expect(await current()).toEqual(before);
+});
+
 test('empty patch and unknown keys rejected', async () => {
   const before = await current();
   const results = await Promise.all([

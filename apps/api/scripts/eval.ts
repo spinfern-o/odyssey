@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildModels } from '../src/agent/models';
+import { buildModels, modelKeys, NO_MODEL_MESSAGE } from '../src/agent/models';
 import { createDb } from '../src/db/client';
 import { DEV_DB_NAME } from '../src/lib/local-db';
 import { devDbUrl, migrateAndReset } from './dev-db';
@@ -16,10 +16,9 @@ if (existsSync(devVars)) process.loadEnvFile(devVars); // never overrides variab
 
 const models = buildModels(process.env);
 if (models.length === 0) {
-  console.error('Refusing to run: set GROQ_API_KEY and/or GOOGLE_GENERATIVE_AI_API_KEY (process environment or apps/api/.dev.vars); see README.');
+  console.error(`Refusing to run: ${NO_MODEL_MESSAGE} in the process environment or apps/api/.dev.vars; see README.`);
   process.exit(1);
 }
-const secrets = [process.env['GROQ_API_KEY'], process.env['GOOGLE_GENERATIVE_AI_API_KEY']].filter((k): k is string => k !== undefined && k.trim() !== '');
 
 const url = devDbUrl();
 const { db, close } = createDb(url, { max: 4 });
@@ -35,7 +34,7 @@ try {
     models,
     clock: () => new Date(),
     outDir: join(apiRoot, '..', '..', 'traces'),
-    secrets: [...DEMO_TOKENS, ...secrets],
+    secrets: [...DEMO_TOKENS, ...modelKeys(process.env)],
   });
   for (const v of verdicts) console.log(`${v.pass ? 'PASS' : 'FAIL'}  ${v.name}: ${v.detail}`);
   console.log(`models in order: ${models.map((m) => m.id).join(', ')}; database ${DEV_DB_NAME}; ${tracesWritten ? 'traces written to traces/' : 'traces/ left untouched: not every trace was produced'}`);

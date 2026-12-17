@@ -21,6 +21,8 @@ interface Attempt {
   reply: string;
   stoppedBy: StopReason;
   recorder: ReturnType<typeof newRecorder>;
+  /** Tool executions that began, read from the budget the tools themselves decrement (not from what finished and was recorded). */
+  toolsStarted: number;
 }
 
 /** One model, one full set of limits. Steps are recorded by the tools themselves, so they survive a model failure mid-turn. */
@@ -29,6 +31,7 @@ async function attempt(deps: TurnDeps, model: LanguageModel, messages: ChatMessa
   const recorder = newRecorder();
   const tools = buildTools(deps, budget, recorder);
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TURN_TIMEOUT_MS);
+  const finish = (reply: string, stoppedBy: StopReason): Attempt => ({ reply, stoppedBy, recorder, toolsStarted: TOOL_BUDGET - budget.remaining });
   try {
     const result = await generateText({
       model,
@@ -47,21 +50,25 @@ async function attempt(deps: TurnDeps, model: LanguageModel, messages: ChatMessa
     });
     const text = result.text.trim();
     const endedOnToolCalls = result.steps.at(-1)?.toolCalls.length !== 0;
-    if (text !== '') return { reply: text, stoppedBy: 'model', recorder };
+    if (text !== '') return finish(text, 'model');
     if (endedOnToolCalls) {
       const stoppedBy = recorder.steps.some((s) => !s.output.ok && s.output.code === 'TOOL_LIMIT') ? 'tool_limit' : 'step_limit';
-      return { reply: REPLIES[stoppedBy], stoppedBy, recorder };
+      return finish(REPLIES[stoppedBy], stoppedBy);
     }
-    return { reply: REPLIES.empty, stoppedBy: 'empty', recorder };
+    return finish(REPLIES.empty, 'empty');
   } catch {
     const stoppedBy = signal.aborted ? 'timeout' : 'error';
-    return { reply: REPLIES[stoppedBy], stoppedBy, recorder };
+    return finish(REPLIES[stoppedBy], stoppedBy);
   }
 }
 
-/** Safe to hand to the next model: the provider failed and nothing (no tool, no proposal) happened. */
+/**
+ * Safe to hand to the next model: the provider failed and nothing happened. "Nothing" is judged three ways, so it does
+ * not depend on SDK timing: no recorded step, no proposal, and no tool execution even started (a tool still running
+ * when the turn aborted has spent budget but recorded nothing yet).
+ */
 const failedBeforeAnything = (a: Attempt): boolean =>
-  (a.stoppedBy === 'error' || a.stoppedBy === 'timeout') && a.recorder.steps.length === 0 && a.recorder.proposalIds.length === 0;
+  (a.stoppedBy === 'error' || a.stoppedBy === 'timeout') && a.recorder.steps.length === 0 && a.recorder.proposalIds.length === 0 && a.toolsStarted === 0;
 
 /**
  * One bounded assistant turn. Models are tried in order, moving on only after a provider failure that happened before

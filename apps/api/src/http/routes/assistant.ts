@@ -1,5 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import type { OpenAPIHono } from '@hono/zod-openapi';
+import { NO_MODEL_MESSAGE } from '../../agent/models';
 import { runTurn } from '../../agent/run';
 import { turnInputSchema, turnResultSchema } from '../../agent/schemas';
 import type { AppDeps, AppEnv } from '../../app';
@@ -28,7 +29,7 @@ export function registerAssistant(app: OpenAPIHono<AppEnv>, deps: AppDeps): void
       },
     }),
     async (c) => {
-      if (deps.models.length === 0) throw new DomainError('ASSISTANT_UNAVAILABLE', 'No language model is configured; set GROQ_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY');
+      if (deps.models.length === 0) throw new DomainError('ASSISTANT_UNAVAILABLE', NO_MODEL_MESSAGE);
       const { messages } = c.req.valid('json');
       return c.json(await runTurn({ db: deps.db, ctx: c.var.tenant, clock: deps.clock, models: deps.models }, messages), 200);
     },

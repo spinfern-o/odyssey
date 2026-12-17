@@ -92,6 +92,14 @@ export function newRecorder(): TurnRecorder {
   };
 }
 
+/** Resolves with ABORTED when the turn's signal fires, so a tool stuck on the database cannot hold the turn past its timeout. */
+const whenAborted = (signal: AbortSignal | undefined): Promise<ToolOutput> =>
+  new Promise((resolve) => {
+    if (signal === undefined) return;
+    if (signal.aborted) resolve(agentFailure('ABORTED'));
+    else signal.addEventListener('abort', () => { resolve(agentFailure('ABORTED')); }, { once: true });
+  });
+
 async function attempt(run: () => Promise<unknown>): Promise<ToolOutput> {
   try {
     return { ok: true, data: await run() };
@@ -124,7 +132,8 @@ export function buildTools(deps: AssistantDeps, budget: { remaining: number }, r
         cache.set(key, pending);
       }
     }
-    const output = await pending;
+    // The underlying work is not cancelled (documented limitation); the turn just stops waiting for it.
+    const output = await Promise.race([pending, whenAborted(options.abortSignal)]);
     recorder.record({ tool: name, input, output, ok: output.ok });
     if (s.proposes && output.ok) {
       const view = proposalViewSchema.safeParse(output.data);

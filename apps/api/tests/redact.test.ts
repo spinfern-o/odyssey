@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { REDACTED, redact } from '../scripts/redact';
+import { z } from 'zod';
+import { CYCLE, REDACTED, redact } from '../scripts/redact';
 
 test('redacts tokens and phones deeply', () => {
   const out = redact({ a: 'demo-harbor', b: [{ phone: '+31 6 0000 0001' }], c: 'call +31 6 0000 0002' }, ['demo-harbor']);
@@ -32,6 +33,8 @@ test('an empty secret never rewrites the text', () => {
   expect(redact('plain text', [''])).toBe('plain text');
 });
 
+const numbers = (v: unknown) => z.record(z.string(), z.number()).parse(v);
+
 test('phone keys match case-insensitively and as a substring', () => {
   const out = redact({ Phone: 'x', customerPhone: 1, PHONE_NUMBER: 'y', telephone: 'z', other: 'keep' }, []);
   expect(out).toEqual({ Phone: REDACTED, customerPhone: REDACTED, PHONE_NUMBER: REDACTED, telephone: REDACTED, other: 'keep' });
@@ -62,4 +65,39 @@ test('ordinary numbers survive: cents, versions, epoch seconds, dates and UUIDs'
 test('a Date becomes an ISO string, a Map an object and a Set an array', () => {
   const out = redact({ at: new Date('2026-12-17T01:31:20.000Z'), m: new Map([['k', 'demo-harbor']]), s: new Set(['demo-harbor', 1]) }, ['demo-harbor']);
   expect(out).toEqual({ at: '2026-12-17T01:31:20.000Z', m: { k: REDACTED }, s: [REDACTED, 1] });
+});
+
+test.each(['ring 012345678 now', 'ring 0612345678 now', 'ring 06.12.34.56.78 now', 'ring +31.6.1234.5678 now'])('unseparated 0-led runs and dotted shapes are redacted: %s', (text) => {
+  const out = String(redact(text, []));
+  expect(out).toContain(REDACTED);
+  expect(out).not.toMatch(/\d{4}/);
+});
+
+test('versions, epoch seconds, decimals and dotted dates survive', () => {
+  const text = 'v1.2.10 and 10.20.30 and 3.50 at 1700000000 and 1700000000.123 on 2026.12.17 and 2026-12-17';
+  expect(redact(text, [])).toBe(text);
+});
+
+test('whitespace-only secrets are ignored', () => {
+  expect(redact('a b  c', [' ', '  ', '\t'])).toBe('a b  c');
+});
+
+test('a cycle becomes a fixed marker instead of overflowing, shared references stay', () => {
+  const a: Record<string, unknown> = { name: 'demo-harbor' };
+  a['self'] = a;
+  const shared = { x: 1 };
+  expect(redact(a, ['demo-harbor'])).toEqual({ name: REDACTED, self: CYCLE });
+  expect(redact({ p: shared, q: shared }, [])).toEqual({ p: { x: 1 }, q: { x: 1 } });
+});
+
+test('keys that collide after redaction are kept apart', () => {
+  const out = redact({ 'Bearer a-secret-1': 1, 'Bearer a-secret-2': 2 }, ['a-secret-1', 'a-secret-2']);
+  expect(Object.values(numbers(out)).sort()).toEqual([1, 2]);
+  expect(Object.keys(numbers(out))).toHaveLength(2);
+});
+
+test('Map object keys do not collapse to [object Object]', () => {
+  const out = redact(new Map<unknown, number>([[{ a: 1 }, 1], [{ b: 2 }, 2]]), []);
+  expect(Object.values(numbers(out)).sort()).toEqual([1, 2]);
+  expect(JSON.stringify(out)).not.toContain('[object Object]');
 });

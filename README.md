@@ -109,9 +109,13 @@ only, Gemini only, or both in that order. With no key at all, `POST /assistant/t
 copy): `llama-3.3-70b-versatile` (Groq's tool-use docs list it) and `gemini-3.6-flash` (Google's model page lists function
 calling and a free tier). Neither has been called with a real key here.
 
+- **Model id validation.** `ODY_MODEL` and `ODY_FALLBACK_MODEL` must look like a model id (letters, digits, `. _ : -`,
+  at most one `org/name` slash, at most 100 characters) and must not look like a key (`gsk_`, `AIza`). Anything else, or a
+  non-string value, is ignored and the default id is used, so a bad value never reaches a URL and never takes the
+  assistant down. Keys are trimmed; a blank key counts as unset.
 - **Fallback rule.** A turn moves to the next model only if the current model call failed (provider error, rate limit,
   timeout) before any tool step was recorded and before any proposal existed. After any tool ran or a proposal exists the
-  turn stops with `stoppedBy: "error"` and says so; it is never retried, so a retry cannot duplicate a proposal. Every
+  turn stops with `stoppedBy: "error"` (or `timeout`) and says so; "anything ran" includes a tool that started but is still running when the turn times out; it is never retried, so a retry cannot duplicate a proposal. Every
   turn result reports `model` (the id that answered) and `fallbackUsed`; the panel shows both.
 - **Rate limits.** Free tiers are small (for example, Groq's rate-limit page lists 8K tokens per minute for
   `openai/gpt-oss-120b` on its base plan) and a 429 is just a provider failure: a first-call 429 falls back, a later one

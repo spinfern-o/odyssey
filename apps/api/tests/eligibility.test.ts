@@ -3,6 +3,7 @@ import { computeTotals } from '../src/domain/pricing';
 import { evaluate, type CartLine } from '../src/domain/eligibility';
 import { isOpenAt } from '../src/domain/hours';
 import type { DayWindow, Settings } from '../src/domain/schemas';
+import { MAX_QUANTITY } from '../src/lib/cart-limits';
 import { OPEN_INSTANT } from './helpers';
 
 const AMS = 'Europe/Amsterdam';
@@ -67,8 +68,8 @@ test('collects every applicable reason', () => {
   );
 });
 
-test('quantity must be integer 1..99', () => {
-  for (const quantity of [0, 100, 1.5]) {
+test('quantity must be an integer from 1 to MAX_QUANTITY', () => {
+  for (const quantity of [0, MAX_QUANTITY + 1, 1.5]) {
     const reasons = evaluate({ settings: harbor, mode: 'pickup', now, cart: [line('pizza', quantity)] });
     expect(reasons).toContainEqual(expect.objectContaining({ code: 'INVALID_QUANTITY', menuItemId: 'pizza' }));
   }

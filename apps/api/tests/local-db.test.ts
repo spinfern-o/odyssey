@@ -8,6 +8,8 @@ import { assertDevUrl, DEFAULT_DEV_URL, DEFAULT_TEST_URL, DEV_DB_NAME, LOCAL_DB_
 import { migrateAndReset } from '../scripts/dev-db';
 import { testUrl } from './helpers';
 
+const repoFile = (...parts: string[]): string => readFileSync(join(import.meta.dirname, '..', '..', '..', ...parts), 'utf8');
+
 const withUrl = (base: string, edit: (u: URL) => void): string => {
   const u = new URL(base);
   edit(u);
@@ -87,4 +89,15 @@ test('assertCurrentDatabase accepts the named database', async () => {
   } finally {
     await close();
   }
+});
+
+test('.dev.vars.example (the committed example) points at the default dev URL', () => {
+  const example = readFileSync(join(import.meta.dirname, '..', '.dev.vars.example'), 'utf8');
+  expect(/^DATABASE_URL=(.*)$/m.exec(example)?.[1]).toBe(DEFAULT_DEV_URL);
+});
+
+test('docker/init.sql creates the dev and the test database', () => {
+  const init = repoFile('docker', 'init.sql');
+  expect(init).toContain(`CREATE DATABASE ${DEV_DB_NAME};`);
+  expect(init).toContain(`CREATE DATABASE ${TEST_DB_NAME};`);
 });
