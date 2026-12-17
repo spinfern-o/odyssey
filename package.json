@@ -1,0 +1,26 @@
+{
+  "name": "ody",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "test": "pnpm --filter api test",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "contracts": "pnpm --filter api emit-openapi && pnpm --filter web orval && git diff --exit-code -- apps/api/openapi.json apps/web/src/generated && test -z \"$(git status --porcelain apps/web/src/generated apps/api/openapi.json)\"",
+    "check": "pnpm typecheck && pnpm lint && pnpm contracts && pnpm test",
+    "smoke": "bash apps/api/scripts/smoke-worker.sh",
+    "db:setup": "pnpm db:up && pnpm --filter api run db:setup",
+    "db:reset": "pnpm db:up && pnpm --filter api run db:reset",
+    "eval": "pnpm db:up && pnpm --filter api run eval"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}

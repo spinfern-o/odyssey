@@ -1,0 +1,9 @@
+DATABASE_URL=postgres://ody:ody@localhost:54329/ody
+# Primary model provider (Groq). Set at least one of the two keys; with neither, the assistant answers 503.
+GROQ_API_KEY=
+# Fallback provider (Gemini free tier). Used only when the first call fails before any tool ran.
+GOOGLE_GENERATIVE_AI_API_KEY=
+# Optional model ids, left commented out so the defaults apply (DEFAULT_GROQ_MODEL_ID / DEFAULT_GEMINI_MODEL_ID in
+# apps/api/src/agent/limits.ts). Never reuse an id from another provider: a stale ODY_MODEL makes Groq answer 404.
+# ODY_MODEL=
+# ODY_FALLBACK_MODEL=

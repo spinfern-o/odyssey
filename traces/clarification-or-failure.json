@@ -1,0 +1,165 @@
+{
+  "clarification": {
+    "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+    "model": "gemini-3.6-flash",
+    "startedAt": "2026-12-17T02:11:13.110Z",
+    "durationMs": 2384,
+    "messages": [
+      {
+        "role": "user",
+        "content": "make delivery €20"
+      }
+    ],
+    "result": {
+      "reply": "Would you like to set the **delivery fee** or the **delivery minimum** to €20?",
+      "stoppedBy": "model",
+      "model": "gemini-3.6-flash",
+      "fallbackUsed": true,
+      "steps": [],
+      "proposals": []
+    },
+    "dbReceipt": {
+      "before": {
+        "acceptingOrders": true,
+        "pickupEnabled": true,
+        "deliveryEnabled": true,
+        "timezone": "Europe/Amsterdam",
+        "prepMinutes": 20,
+        "pickupMinCents": 0,
+        "deliveryMinCents": 1500,
+        "deliveryFeeCents": 250,
+        "autoAccept": false,
+        "version": 1,
+        "hours": [
+          {
+            "weekday": 0,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 1,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 2,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 3,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 4,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 5,
+            "opensMin": 1020,
+            "closesMin": 120
+          },
+          {
+            "weekday": 6,
+            "opensMin": 1020,
+            "closesMin": 120
+          }
+        ]
+      },
+      "after": {
+        "acceptingOrders": true,
+        "pickupEnabled": true,
+        "deliveryEnabled": true,
+        "timezone": "Europe/Amsterdam",
+        "prepMinutes": 20,
+        "pickupMinCents": 0,
+        "deliveryMinCents": 1500,
+        "deliveryFeeCents": 250,
+        "autoAccept": false,
+        "version": 1,
+        "hours": [
+          {
+            "weekday": 0,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 1,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 2,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 3,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 4,
+            "opensMin": 660,
+            "closesMin": 1320
+          },
+          {
+            "weekday": 5,
+            "opensMin": 1020,
+            "closesMin": 120
+          },
+          {
+            "weekday": 6,
+            "opensMin": 1020,
+            "closesMin": 120
+          }
+        ]
+      },
+      "proposalsCreated": 0
+    }
+  },
+  "failure": {
+    "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+    "model": "openai/gpt-oss-120b",
+    "startedAt": "2026-12-17T02:11:15.565Z",
+    "durationMs": 620,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Why can't customers place delivery orders right now?"
+      }
+    ],
+    "result": {
+      "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
+      "stoppedBy": "error",
+      "model": "openai/gpt-oss-120b",
+      "fallbackUsed": false,
+      "steps": [
+        {
+          "tool": "diagnoseOrdering",
+          "input": {
+            "mode": "delivery"
+          },
+          "output": {
+            "ok": false,
+            "code": "INTERNAL",
+            "message": "Tool failed"
+          },
+          "ok": false
+        }
+      ],
+      "proposals": []
+    },
+    "dbReceipt": {
+      "checks": {
+        "toolWasCalled": true,
+        "everyStepFailed": true,
+        "genericMessage": true,
+        "noProposal": true,
+        "settingsUnchanged": true
+      }
+    }
+  }
+}

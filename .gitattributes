@@ -1,0 +1,4 @@
+# Generated: collapse in review diffs.
+apps/api/openapi.json linguist-generated=true
+apps/web/src/generated/** linguist-generated=true
+pnpm-lock.yaml linguist-generated=true

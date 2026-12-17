@@ -1,0 +1,140 @@
+{
+  "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+  "model": "openai/gpt-oss-120b",
+  "startedAt": "2026-12-17T02:11:10.990Z",
+  "durationMs": 1006,
+  "messages": [
+    {
+      "role": "user",
+      "content": "Why can't customers place delivery orders right now?"
+    }
+  ],
+  "result": {
+    "reply": "The diagnostic check shows two reasons why delivery orders are currently blocked:\n\n| Reason code | Meaning |\n|------------|---------|\n| **MODE_DISABLED** | Delivery is turned **off** in the restaurant’s settings (`deliveryEnabled: false`). |\n| **CLOSED_AT_FULFILLMENT** | The restaurant is currently **closed** for fulfillment (the current time is outside the defined opening hours). |\n\nBecause delivery is disabled and the restaurant is closed, customers cannot place delivery orders at the moment. If you want to enable delivery or adjust the opening hours, let me know the exact change you’d like to make and I can propose the appropriate settings update.",
+    "stoppedBy": "model",
+    "model": "openai/gpt-oss-120b",
+    "fallbackUsed": false,
+    "steps": [
+      {
+        "tool": "diagnoseOrdering",
+        "input": {
+          "mode": "delivery"
+        },
+        "output": {
+          "ok": true,
+          "data": {
+            "reasons": [
+              {
+                "code": "MODE_DISABLED"
+              },
+              {
+                "code": "CLOSED_AT_FULFILLMENT"
+              }
+            ],
+            "now": "2026-12-17T02:11:11.446Z",
+            "openNow": false,
+            "fulfillmentAt": "2026-12-17T02:26:11.446Z",
+            "settings": {
+              "acceptingOrders": true,
+              "pickupEnabled": true,
+              "deliveryEnabled": false,
+              "timezone": "Europe/London",
+              "prepMinutes": 15,
+              "pickupMinCents": 1000,
+              "deliveryMinCents": 2000,
+              "deliveryFeeCents": 300,
+              "autoAccept": true,
+              "version": 1,
+              "hours": [
+                {
+                  "weekday": 0,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                },
+                {
+                  "weekday": 2,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                },
+                {
+                  "weekday": 3,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                },
+                {
+                  "weekday": 4,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                },
+                {
+                  "weekday": 5,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                },
+                {
+                  "weekday": 6,
+                  "opensMin": 660,
+                  "closesMin": 1260
+                }
+              ]
+            },
+            "menu": [
+              {
+                "id": "00000002-0000-4000-8000-000000000104",
+                "name": "Edamame",
+                "priceCents": 450,
+                "available": true,
+                "version": 1,
+                "untrusted": {
+                  "description": "Sea salt"
+                }
+              },
+              {
+                "id": "00000002-0000-4000-8000-000000000103",
+                "name": "Gyoza",
+                "priceCents": 650,
+                "available": true,
+                "version": 1,
+                "untrusted": {
+                  "description": "Five pan-fried dumplings"
+                }
+              },
+              {
+                "id": "00000002-0000-4000-8000-000000000105",
+                "name": "Matcha ice cream",
+                "priceCents": 500,
+                "available": true,
+                "version": 1,
+                "untrusted": {
+                  "description": "Two scoops"
+                }
+              },
+              {
+                "id": "00000002-0000-4000-8000-000000000102",
+                "name": "Shoyu ramen",
+                "priceCents": 1350,
+                "available": true,
+                "version": 1,
+                "untrusted": {
+                  "description": "Soy broth, chicken, nori"
+                }
+              },
+              {
+                "id": "00000002-0000-4000-8000-000000000101",
+                "name": "Tonkotsu ramen",
+                "priceCents": 1450,
+                "available": true,
+                "version": 1,
+                "untrusted": {
+                  "description": "Pork broth, chashu, egg"
+                }
+              }
+            ]
+          }
+        },
+        "ok": true
+      }
+    ],
+    "proposals": []
+  }
+}
