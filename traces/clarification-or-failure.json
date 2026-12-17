@@ -1,9 +1,9 @@
 {
   "clarification": {
-    "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
-    "model": "llama-3.3-70b-versatile",
-    "startedAt": "2026-12-17T02:06:50.651Z",
-    "durationMs": 40,
+    "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+    "model": "gemini-3.6-flash",
+    "startedAt": "2026-12-17T02:11:13.110Z",
+    "durationMs": 2384,
     "messages": [
       {
         "role": "user",
@@ -11,10 +11,10 @@
       }
     ],
     "result": {
-      "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
-      "stoppedBy": "error",
-      "model": "llama-3.3-70b-versatile",
-      "fallbackUsed": false,
+      "reply": "Would you like to set the **delivery fee** or the **delivery minimum** to €20?",
+      "stoppedBy": "model",
+      "model": "gemini-3.6-flash",
+      "fallbackUsed": true,
       "steps": [],
       "proposals": []
     },
@@ -121,10 +121,10 @@
     }
   },
   "failure": {
-    "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
-    "model": "llama-3.3-70b-versatile",
-    "startedAt": "2026-12-17T02:06:50.767Z",
-    "durationMs": 102,
+    "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+    "model": "openai/gpt-oss-120b",
+    "startedAt": "2026-12-17T02:11:15.565Z",
+    "durationMs": 620,
     "messages": [
       {
         "role": "user",
@@ -134,14 +134,27 @@
     "result": {
       "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
       "stoppedBy": "error",
-      "model": "llama-3.3-70b-versatile",
+      "model": "openai/gpt-oss-120b",
       "fallbackUsed": false,
-      "steps": [],
+      "steps": [
+        {
+          "tool": "diagnoseOrdering",
+          "input": {
+            "mode": "delivery"
+          },
+          "output": {
+            "ok": false,
+            "code": "INTERNAL",
+            "message": "Tool failed"
+          },
+          "ok": false
+        }
+      ],
       "proposals": []
     },
     "dbReceipt": {
       "checks": {
-        "toolWasCalled": false,
+        "toolWasCalled": true,
         "everyStepFailed": true,
         "genericMessage": true,
         "noProposal": true,

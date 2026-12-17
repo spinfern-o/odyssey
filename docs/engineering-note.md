@@ -95,8 +95,13 @@ Two operators change the same observed order, settings or menu item.
 ## Tested model
 
 Defaults: Groq `openai/gpt-oss-120b` (`DEFAULT_GROQ_MODEL_ID`, override `ODY_MODEL`) and Gemini `gemini-3.6-flash`
-(`DEFAULT_GEMINI_MODEL_ID`, override `ODY_FALLBACK_MODEL`). **Not yet run live** (see Open items); the traces
-`pnpm eval` writes record the model id that answered, and whether a fallback was used. The ordinary suite and the eval plumbing run on a scripted
+(`DEFAULT_GEMINI_MODEL_ID`, override `ODY_FALLBACK_MODEL`). **Run live on 2026-12-16** (traces in
+`traces/`, `startedAt` 2026-12-17T02:11Z UTC): `openai/gpt-oss-120b` via Groq answered the diagnosis, the confirmed mutation
+and the failure case, which verified tool calling, proposal creation and confirm with that id; `gemini-3.6-flash` via
+Google answered the clarification case after Groq hit its free-tier token limit (`fallbackUsed: true`), which verified the
+Gemini id and the fallback with a real answer. 4 of 4 cases PASS (database invariants only). The first default,
+`llama-3.3-70b-versatile`, answered 404, and the first run also carried a stale Anthropic `ODY_MODEL` in the owner's local
+env file (documented in the README). The traces record the model id that answered and whether a fallback was used. The ordinary suite and the eval plumbing run on a scripted
 mock model and need no credentials.
 
 ## Verification
@@ -114,9 +119,7 @@ mock model and need no credentials.
 
 ## Open items
 
-- **Live evidence.** `pnpm eval` has not been run against a real model, so `traces/` holds no trace files and neither
-  default model id has been called with a real key (the ids come from the providers' docs and the installed SDK types;
-  free-tier rate limits and the tool-call behaviour of these models are unverified). The tested model stays "not yet run live" until a real trace exists.
+- **Groq free tier.** 8000 tokens per minute for `openai/gpt-oss-120b` means long or repeated turns can answer 429 (twice in the live run, both recovered). The fallback only helps before a tool ran; after that the turn stops with `stoppedBy: 'error'`. Gemini's free-tier limits were not exercised beyond one answer.
 - **Browser smoke of the panel.** Not done; the panel was only exercised over HTTP through the Vite proxy. Three checks are
   left by hand: the Harbor delivery fee shows 250, a cancel adds an event, and two tabs produce a `STALE_VERSION`.
 
@@ -278,3 +281,4 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - Task 10 last round (2026-12-16): fallback guard also reads the tools' own budget (`toolsStarted`) and a tool stuck on the database no longer holds the turn past its timeout (race against the abort signal; before it, the turn waited for the lock and the new test deadlocked); model ids validated (an org/name slash is allowed because Groq ids such as `openai/gpt-oss-120b` need it, which the suggested pattern would reject); non-string env values and blank keys treated as unset; `redact` handles 0-led digit runs, dotted phones, cycles, key collisions and Map keys; `MODEL_KEY_VARS`, `NO_MODEL_MESSAGE` and `modelKeys` are single sources; drift tests for `.dev.vars.example` and `docker/init.sql`. Nested `hours` entries were already strict (`dayWindowSchema.strict()`), so that test passed on arrival.
 - Task 10 final round (2026-12-16): `redact` keeps an own `__proto__` key as an own property (defineProperty) and loops the collision suffix until the name is free; model ids also reject `sk-`/`sk_` prefixes and any 24+ run of letters and digits (long hex or base64 tokens), so a pasted key can never be echoed in `TurnResult.model`. The "safe direction" redaction note is in `redact.ts` and Open items.
 - Task 10 live-eval fix (2026-12-16): the first live run showed Groq answering 404 for the docs-listed llama id; default is now `openai/gpt-oss-120b` (validator accepts its one slash, by test). `runTurn` takes an optional `onProviderError` callback (raw error, only for callers that ask); the eval turns it into one scrubbed console line (`[KEY]`, 300 characters) and prints the providers and resolved ids at startup. `TurnResult` and the HTTP body are unchanged (tests: key set of the result, and no error text in the route output).
+- Task 10 live evidence (2026-12-16, 02:11Z on the 17th): `pnpm eval` 4/4 PASS with real models; traces committed. Diagnosis: one `diagnoseOrdering`, reasons `MODE_DISABLED` and `CLOSED_AT_FULFILLMENT`. Mutation: `{deliveryMinCents: 2000, deliveryFeeCents: 350}` applied, version 1 to 2, only those fields, pickup unchanged. Clarification: Groq free-tier token limit triggered the fallback, Gemini asked a clarifying question, 0 proposals. Failure: tool step failed, `stoppedBy: 'error'`, nothing applied (the trace does not record why the later model call failed; a Groq limit is likely, unconfirmed). Groq answered 429 twice during the run and the turns recovered. Open: browser smoke only.

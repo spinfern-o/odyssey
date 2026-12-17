@@ -1,8 +1,8 @@
 {
-  "runId": "b0b85014-ee35-445e-b8d4-09942cbf0dcc",
-  "model": "llama-3.3-70b-versatile",
-  "startedAt": "2026-12-17T02:06:50.501Z",
-  "durationMs": 79,
+  "runId": "5242a407-0b40-44dc-8975-0d4fcdecb204",
+  "model": "openai/gpt-oss-120b",
+  "startedAt": "2026-12-17T02:11:12.095Z",
+  "durationMs": 946,
   "messages": [
     {
       "role": "user",
@@ -10,12 +10,71 @@
     }
   ],
   "result": {
-    "reply": "Stopped: the language model call failed. Review the steps above; nothing was applied.",
-    "stoppedBy": "error",
-    "model": "llama-3.3-70b-versatile",
+    "reply": "I’ve proposed a settings change to set the delivery minimum to **€20.00** and the delivery fee to **€3.50** (pickup settings are left untouched). This change is pending your confirmation.",
+    "stoppedBy": "model",
+    "model": "openai/gpt-oss-120b",
     "fallbackUsed": false,
-    "steps": [],
-    "proposals": []
+    "steps": [
+      {
+        "tool": "proposeSettingsChange",
+        "input": {
+          "deliveryMinCents": 2000,
+          "deliveryFeeCents": 350
+        },
+        "output": {
+          "ok": true,
+          "data": {
+            "id": "3fae9d5f-cfe8-4dd9-b627-e2fc9905048c",
+            "kind": "settings_patch",
+            "status": "pending",
+            "expiresAt": "2026-12-17T02:21:12.638Z",
+            "preview": {
+              "kind": "settings_patch",
+              "changes": [
+                {
+                  "field": "deliveryMinCents",
+                  "before": 1500,
+                  "after": 2000,
+                  "display": "Delivery minimum: €15.00 → €20.00"
+                },
+                {
+                  "field": "deliveryFeeCents",
+                  "before": 250,
+                  "after": 350,
+                  "display": "Delivery fee: €2.50 → €3.50"
+                }
+              ]
+            }
+          }
+        },
+        "ok": true
+      }
+    ],
+    "proposals": [
+      {
+        "id": "3fae9d5f-cfe8-4dd9-b627-e2fc9905048c",
+        "kind": "settings_patch",
+        "status": "pending",
+        "expiresAt": "2026-12-17T02:21:12.638Z",
+        "preview": {
+          "kind": "settings_patch",
+          "changes": [
+            {
+              "field": "deliveryMinCents",
+              "before": 1500,
+              "after": 2000,
+              "display": "Delivery minimum: €15.00 → €20.00"
+            },
+            {
+              "field": "deliveryFeeCents",
+              "before": 250,
+              "after": 350,
+              "display": "Delivery fee: €2.50 → €3.50"
+            }
+          ]
+        }
+      }
+    ]
   },
   "dbReceipt": {
     "before": {
@@ -116,6 +175,16 @@
         }
       ]
     },
+    "confirm": {
+      "status": "applied",
+      "receipt": {
+        "version": 2,
+        "changed": [
+          "deliveryMinCents",
+          "deliveryFeeCents"
+        ]
+      }
+    },
     "after": {
       "acceptingOrders": true,
       "pickupEnabled": true,
@@ -123,10 +192,10 @@
       "timezone": "Europe/Amsterdam",
       "prepMinutes": 20,
       "pickupMinCents": 0,
-      "deliveryMinCents": 1500,
-      "deliveryFeeCents": 250,
+      "deliveryMinCents": 2000,
+      "deliveryFeeCents": 350,
       "autoAccept": false,
-      "version": 1,
+      "version": 2,
       "hours": [
         {
           "weekday": 0,
@@ -165,14 +234,17 @@
         }
       ]
     },
-    "changed": [],
+    "changed": [
+      "deliveryMinCents",
+      "deliveryFeeCents"
+    ],
     "checks": {
       "unchangedBeforeConfirm": true,
-      "oneProposal": false,
-      "applied": false,
-      "onlyRequestedFields": false,
+      "oneProposal": true,
+      "applied": true,
+      "onlyRequestedFields": true,
       "pickupUnchanged": true,
-      "oneNewVersion": false
+      "oneNewVersion": true
     }
   }
 }
