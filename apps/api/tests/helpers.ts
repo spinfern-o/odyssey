@@ -1,3 +1,4 @@
+import { URL } from 'node:url';
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
@@ -11,12 +12,16 @@ export const OPEN_INSTANT = '2026-03-26T12:00:00Z';
 
 // The one disposable database tests may touch; a suffix match could pick another project's _test db.
 export const TEST_DB_NAME = 'ody_test';
-const DEFAULT_TEST_URL = `postgres://ody:ody@localhost:54329/${TEST_DB_NAME}`;
+export const DEFAULT_TEST_URL = `postgres://ody:ody@localhost:54329/${TEST_DB_NAME}`;
 
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Only ody_test on this machine. Query and fragment are refused: postgres.js reads host/dbname overrides from them. */
 export function assertTestUrl(url: string): string {
-  const dbName = new URL(url).pathname.replace(/^\//, '');
-  if (dbName !== TEST_DB_NAME) {
-    throw new Error(`Refusing to run tests against database "${dbName}"; only ${TEST_DB_NAME} is allowed`);
+  const parsed = new URL(url);
+  const dbName = parsed.pathname.replace(/^\//, '');
+  if (dbName !== TEST_DB_NAME || !LOOPBACK_HOSTS.has(parsed.hostname) || parsed.search !== '' || parsed.hash !== '') {
+    throw new Error(`Refusing to run tests against "${parsed.hostname}/${dbName}${parsed.search}${parsed.hash}"; only ${TEST_DB_NAME} on a loopback host is allowed`);
   }
   return url;
 }
@@ -38,10 +43,10 @@ const ALL_TABLES = Object.values(schema)
 const currentDbRows = z.array(z.object({ name: z.string() })).length(1);
 
 /** Checks the identity of the connected database, on the same connection, before truncating. */
-export async function resetDb(db: Db, expected: string = TEST_DB_NAME): Promise<void> {
+export async function resetDb(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
     const [row] = currentDbRows.parse(await tx.execute(sql`SELECT current_database() AS name`));
-    if (row?.name !== expected) throw new Error(`Refusing to reset "${row?.name ?? '?'}"; expected ${expected}`);
+    if (row?.name !== TEST_DB_NAME) throw new Error(`Refusing to reset "${row?.name ?? '?'}"; expected ${TEST_DB_NAME}`);
     await tx.execute(sql.raw(`TRUNCATE ${ALL_TABLES} RESTART IDENTITY CASCADE`));
   });
   await seed(db);

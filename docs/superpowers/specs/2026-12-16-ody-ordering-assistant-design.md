@@ -251,7 +251,7 @@ There is no reject endpoint; unconfirmed proposals expire. Confirm isn't a tool,
 - Confirm is HTTP-only, tenant-scoped, single-use and expiring.
 - No `dangerouslySetInnerHTML` anywhere.
 - Traces are sanitized: the eval redacts tokens and replaces customer phone and name with placeholders before writing `traces/`.
-- The test database guard refuses any `DATABASE_URL` whose database name doesn't end in `_test`.
+- The test database guard accepts only the database named exactly `ody_test` (`TEST_DB_NAME`) on a loopback host (`localhost`, `127.0.0.1`, `[::1]`), with no query string or fragment, and `resetDb` checks `current_database()` before truncating.
 
 ## Runtime
 

@@ -23,7 +23,7 @@
 - A foreign ID and an absent ID return the same 404 `NOT_FOUND`.
 - Error envelope: `{ error: { code, message, details? } }`. The status mapping exists only in `apps/api/src/http/errors.ts`.
 - Lock order in any transaction: `restaurant_settings` row → `opening_hours` → `menu_items` (by id) → `orders`. The one exception is `confirmProposal`, which locks its `proposals` row first and then calls a write. No other path locks proposals, so this can't form a cycle.
-- Tests use the database `ody_test` only. The helper refuses any URL whose database name isn't exactly `ody_test`, and `resetDb` checks `current_database()` on its connection before truncating.
+- Tests use the database `ody_test` only. The helper refuses any URL whose database isn't exactly `ody_test` (`TEST_DB_NAME`) on a loopback host, or that has a query string or fragment. `resetDb` checks `current_database()` on its connection before truncating.
 - Fixed default test instant: `OPEN_INSTANT = 2026-03-26T12:00:00Z` (Thursday; both seed restaurants are open).
 - Pin exact dependency versions (no `^`).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -70,8 +70,8 @@ The main session is the **controller**. It writes no product code. Each task goe
    - Follow the steps in order: test first, watch it fail, implement, watch it pass, commit.
    - Don't edit files outside the task's **Files** list without saying why.
    - Report the changed files, the exact command output for the failing and the passing run, any deviation from the plan, and open questions.
-2. **Controller verifies.** Run the task's verification command and `pnpm -r typecheck && pnpm lint` yourself. Don't accept the report alone.
-3. **Dispatch the spec reviewer** (fresh, read-only plus test commands). Give it the task text, the spec, and `git diff <base>..HEAD`. It checks that every step is done, every named test exists and asserts what the plan says, and nothing extra was built. It also checks the type pipeline: no hand-written API type, no cast, schemas derived from `db/schema.ts`.
+2. **Controller verifies, every round, including fix rounds.** Run the task's verification command and `pnpm -r typecheck && pnpm lint` yourself. Don't accept the report alone.
+3. **Dispatch the spec reviewer** (fresh, read-only plus test commands). It checks the task against `docs/assignment.md` (the graded source of truth: the 10 settings, required behavior, the six scenarios in section 4, the security and tenant rules) first, then against the spec and plan. Any assignment requirement the task touches and does not cover with a PostgreSQL test is a major finding. Give it the task text, the spec, and `git diff <base>..HEAD`. It checks that every step is done, every named test exists and asserts what the plan says, and nothing extra was built. It also checks the type pipeline: no hand-written API type, no cast, schemas derived from `db/schema.ts`.
 4. **Dispatch the security reviewer after every task, no exceptions** (every roster row; fresh, read-only plus tests). It gets the same inputs plus the adversarial checklist below. It must try at least one attack per checklist line by writing a throwaway test in `apps/api/tests/_probe/`, then delete it.
 4b. **Dispatch the SSOT reviewer after every task** (`subagent_type: ssot-reviewer`, defined in `.claude/agents/ssot-reviewer.md`). It hunts hardcoding and single-source-of-truth violations across the whole repo, not only the diff. Blocker and major findings go through the same fix round.
 4c. **Dispatch the guardrail agent after every task** (`subagent_type: guardrail-agent`, `.claude/agents/guardrail-agent.md`). It mechanically re-runs typecheck, lint and tests and checks the Global Constraints. Any violation is a blocker.
@@ -124,7 +124,7 @@ Blocker and major findings go back through the fix round, using a fresh implemen
   - `interface AppDeps { db: Db; clock: Clock }` (Task 8 adds `model`)
   - `createApp(deps: AppDeps): OpenAPIHono<AppEnv>`
   - Test helpers in `tests/helpers.ts`:
-    - `testDb(): { db: Db; close }` (guards `_test`)
+    - `testDb(): { db: Db; close }` (guards: exactly `ody_test`, loopback host)
     - `fixedClock(iso: string): { now: Clock; set(iso: string): void }`
     - `call(app, token: string | null, method, path, body?, headers?): Promise<{ status: number; body: unknown }>`
     - `OPEN_INSTANT`
