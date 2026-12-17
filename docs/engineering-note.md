@@ -66,3 +66,4 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - The dev database URL is typed separately in `.dev.vars.example`, `drizzle.config.ts` and `apps/api/scripts`; a shared `LOCAL_DEV_URL` was not introduced.
 - Route OpenAPI response keys (401, 404, 409, 410, 422) are typed by hand in each route rather than derived from the status table in `http/errors.ts`.
 - There is no Postgres role confined to `ody_test`; the guard is the URL check (exact name, loopback, no query) plus `current_database()` in `resetDb`.
+- An applied proposal whose stored outcome no longer parses returns 409 `PROPOSAL_CONFLICT` on confirm while GET still shows it as `applied`, and nothing is logged.
