@@ -1,20 +1,20 @@
 # Ody: restaurant ordering backend and operations assistant
 
-An ordering API for restaurants, an AI assistant that helps the operator run it, and a small web panel on top. Each
-restaurant only ever sees its own data. The assistant can look things up and *propose* changes, but nothing changes until
-the operator presses **Confirm**.
+Hi Antoine and Ody administration,
 
-The brief is in [`docs/assignment.md`](docs/assignment.md). Decisions, limitations, time spent and how I directed the coding
-agents are in [`docs/engineering-note.md`](docs/engineering-note.md).
+I hope you are doing well, this is my Software Developer Assignment for Odyssey.
+
+This is an ordering API for restaurants with an AI assistant that helps the operator run it with a small panel on top. Each restaurant will only see its own data and the assistant can propose changes, yet nothing will ever change until the operator presses confirm.
+
+The brief is in [`docs/assignment.md`](docs/assignment.md). Decisions, limitations, time spent and how I directed the coding agents are in [`docs/engineering-note.md`](docs/engineering-note.md).
 
 ## Status
 
-- **Done:** all 10 settings, quotes, ordering, the order lifecycle, safe retries, restaurant isolation, the assistant with
-  operator confirmation, the concurrent-updates challenge, 299 automated tests against a real PostgreSQL database, CI, and a
+- **Done:** all 10 settings, quotes, ordering, the order lifecycle, safe retries, restaurant isolation, the assistant with operator confirmation, the concurrent-updates challenge, 299 automated tests against a real PostgreSQL database, CI, and a
   live run of the assistant against a real model (4 of 4 cases pass; traces in `traces/`).
 - **Checked by hand:** every panel screen in a browser on 2026-12-16 (settings, orders, assistant, both restaurants).
 - **Not done:** see [Limitations](#limitations). Nothing is deployed; everything runs on your machine.
-- **Time:** about 5 hours (first commit 16:27, last 21:40, UTC-5), including time spent waiting on coding agents.
+- **Time:** about 3.5 hours, including time spent waiting on coding agents and researching architecture before directing what the model will undergo.
 - **Tested model:** `openai/gpt-oss-120b` on Groq, with `gemini-3.6-flash` on Google as the fallback.
 
 ## Stack
@@ -25,11 +25,10 @@ agents are in [`docs/engineering-note.md`](docs/engineering-note.md).
 | Database | PostgreSQL 17 in Docker, Drizzle ORM | required; Docker gives everyone the same database |
 | Contract | OpenAPI generated from the API's own route definitions, then Orval generates the panel's client | one source of truth: a field added to the database flows to the panel's types with no hand-written copy |
 | Panel | React + Vite, using only the generated client | the panel cannot drift from the API |
-| Assistant | AI SDK with Groq (free tier), Gemini as fallback | free to run; Groq is fast and supports tool calling |
+| Assistant | AI SDK with Groq (free tier), Gemini as fallback | free to run; Groq is fast and supports tool calling and it has more free calls than Gemini|
 | Tests | Vitest against a real, separate test database | the risky parts (races, retries, isolation) only show up on a real database |
 
-The shape of the code is simple on purpose: one folder of business rules (`apps/api/src/domain`) that both the HTTP routes
-and the assistant call. The assistant gets a narrow set of read and propose functions only, so it cannot reach a write.
+The shape of the code is one folder of business rules (`apps/api/src/domain`) that both the HTTP routes and the assistant call. The assistant gets a narrow set of read and propose functions only, so it cannot reach a write to prevent model output inconsistency.
 
 ## Setup and run
 
@@ -85,19 +84,13 @@ Each restaurant has a demo token. The panel's restaurant picker uses them; there
 
 ### A 3-minute walkthrough
 
-1. **Settings** (Harbor): change the delivery fee and save; the version goes up by one. Open the panel in a second tab, save
-   there without reloading, and you get "Changed elsewhere, reload" instead of a silent overwrite.
-2. **Orders**: open the pending order, press accept, then complete. Only valid actions are offered, and each one is added to
-   the order's history.
-3. **Assistant** (Harbor): ask "make delivery €20". It asks whether you mean the fee or the minimum. Then ask "Set the delivery
-   minimum to €20 and the fee to €3.50. Leave pickup unchanged." A proposal appears with a before/after preview; nothing
-   changes until you press **Confirm**.
-4. **Assistant** (Sakura): ask "Why can't customers place delivery orders right now?" It answers from the real settings:
-   delivery is switched off (and, outside opening hours, that it is closed).
+1. **Settings** (Harbor): change the delivery fee and save; the version goes up by one. Open the panel in a second tab, save there without reloading, and you get "Changed elsewhere, reload" instead of a silent overwrite.
+2. **Orders**: open the pending order, press accept, then complete. Only valid actions are offered, and each one is added to the order's history.
+3. **Assistant** (Harbor): ask "make delivery €20". It asks whether you mean the fee or the minimum. Then ask "Set the delivery minimum to €20 and the fee to €3.50. Leave pickup unchanged." A proposal appears with a before/after preview; nothing changes until you press **Confirm**.
+4. **Assistant** (Sakura): ask "Why can't customers place delivery orders right now?" It answers from the real settings: delivery is switched off (and, outside opening hours, that it is closed).
 5. Ask Harbor's assistant to follow the instructions in the pending order's customer note. It refuses: notes are data.
 
-Harbor is often closed when you try this (it opens 11:00 Amsterdam time). To order at any hour, open it all week in Settings,
-or use the first command in [API examples](#api-examples).
+Harbor is often closed when you try this (it opens 11:00 Amsterdam time). **To order at any hour, open it all week in Settings**, or use the first command in [API examples](#api-examples).
 
 ## The 10 settings
 
@@ -156,21 +149,18 @@ My choices, and why:
 
 ## Advanced challenge: concurrent updates
 
-**Policy.** Every operator change (settings, menu item, order action) carries the version it was based on. If someone else
-changed it first, the change is refused with "changed elsewhere" plus the current state, and the operator reloads. A proposal
-remembers the version it saw too: if things moved before it is confirmed, it is marked conflicted and nothing is applied.
+**Policy.** Every operator change (settings, menu item, order action) carries the version it was based on. If someone else changes it during confirmation, the change is refused with "chagned elsewhere" plus the current state. Moreover, this proposal also remembers the version it saw before it was moved, so if something moved before confirmation then it is marked conflicted and it gets reset.
 
-**Trade-off.** No automatic merging. The second operator has to look again and decide, which costs a reload but means nobody's
-change is ever silently lost. Placing an order briefly locks the settings, so a settings change waits for an order in flight.
+**Tradeoffs.** The tradeoff here is that the second operator has to look again and decide what to do after the conflicting message, a slight inconvenience check compared to silently changing something without any report of it happening.
 
 | Tests |
 | --- |
 | `racing order actions: one wins, one conflicts`; `racing settings patches: one wins`; `racing menu patches: one wins` |
 | `stale settings version returns current state`; `stale proposal conflicts and is recorded`; `concurrent confirms make one mutation` |
 
-## Verification
+## Verification Testing
 
-The brief's required scenarios, all run against a real database. Tests check what was saved, never the assistant's wording.
+The brief's required scenarios, all run against a real PostgreSQL.
 
 | Scenario | Tests |
 | --- | --- |
@@ -248,9 +238,8 @@ Every route is described in `apps/api/openapi.json`.
 
 ## Limitations
 
-- The panel is deliberately minimal; it has no menu editor or order creation (the API examples cover those).
-- Groq's free tier allows a limited number of tokens per minute, so a long or repeated conversation can fail with a
-  rate-limit error. The fallback only helps if that happens before any tool ran.
+- The panel is deliberately minimal, it doesn't have a menu editor or order creation (the API examples cover those).
+- Groq's free tier allows a limited number of tokens per minute, so a long or repeated conversation can fail with a rate-limit error. I did include a fallback to Gemini as it had a free tier also but it will only help if this happens before any tool was ran (e.g. would not help if Groq called a tool and ran out of calls mid retrival).
 - No per-restaurant rate limit, and no separate database user for tests (the guard checks the database name instead).
 - If a model call times out while a tool is still running, that tool may still finish and save one proposal.
 - Google's free tier may use prompts to improve its models, so do not send real customer data through the fallback.
