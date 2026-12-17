@@ -16,13 +16,6 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
       '@typescript-eslint/no-non-null-assertion': 'error',
       '@typescript-eslint/no-explicit-any': 'error',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
-          message: 'JSON.parse is unchecked. Parse through a Zod schema (apps/api/src/http/json.ts).',
-        },
-      ],
     },
   },
   {
@@ -35,9 +28,20 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // Build-time config reading repo-owned JSON; results are narrowed field by field, never cast.
-    files: ['apps/api/src/http/json.ts', 'apps/web/vite.config.ts'],
-    rules: { 'no-restricted-syntax': 'off' },
+    // Restricted syntax, applied everywhere except the two files that read repo-owned JSON at build time and
+    // narrow it field by field. Scoped by file (not by switching the rule off in an override) because an override
+    // with an empty selector list would inherit this one's options; new selectors go in this block's list.
+    files: ['**/*.{ts,tsx,mjs}'],
+    ignores: ['apps/api/src/http/json.ts', 'apps/web/vite.config.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
+          message: 'JSON.parse is unchecked. Parse through a Zod schema (apps/api/src/http/json.ts).',
+        },
+      ],
+    },
   },
   {
     files: ['apps/api/**/*.ts'],

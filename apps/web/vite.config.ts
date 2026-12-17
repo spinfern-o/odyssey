@@ -13,15 +13,18 @@ function readJson(path: string): unknown {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 }
 
-function num(v: unknown, what: string): number {
-  if (typeof v !== 'number') throw new Error(`${what} is not a number`);
+/** A positive integer, optionally capped (ports are at most 65535). */
+function num(v: unknown, what: string, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0 || v > max) throw new Error(`${what} is not a positive integer up to ${String(max)}`);
   return v;
 }
 
+const MAX_PORT = 65535;
 // The Worker's dev port is written once, in apps/api/wrangler.jsonc.
-const port = num(field(field(readJson('../api/wrangler.jsonc'), 'dev'), 'port'), 'wrangler dev.port');
+const port = num(field(field(readJson('../api/wrangler.jsonc'), 'dev'), 'port'), 'wrangler dev.port', MAX_PORT);
 const proxy = {
-  '/api': { target: `http://localhost:${String(port)}`, rewrite: (path: string) => path.replace(/^\/api/, '') },
+  // '^/api/(?!/)' matches only /api/ followed by a non-slash (not /apifoo or /api//x); the lookahead keeps the slash after stripping the prefix.
+  '^/api/(?!/)': { target: `http://localhost:${String(port)}`, rewrite: (path: string) => path.replace(/^\/api(?=\/[^/])/, '') },
 };
 
 // Request limits come from the API contract, never retyped in the UI.
