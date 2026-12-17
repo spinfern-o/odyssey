@@ -70,10 +70,11 @@ export default tseslint.config(
         'error',
         {
           patterns: [
-            { group: ['**/web/**', '**/apps/web/**'], message: 'api must never import from web.' },
             {
-              group: ['**/*.write', '**/*.write.*', '**/submit', '**/submit.*', '**/quotes', '**/quotes.*', '**/confirm', '**/confirm.*'],
-              message: 'agent must not import write paths (*.write, submit, quotes, confirm).',
+              // Allow-list: anything not matched here is banned (db, drizzle, postgres, http, app, worker, every
+              // other domain module). Sibling agent files are allowed only by ./ paths that never climb with "..".
+              regex: '^(?!(?:ai|zod|@ai-sdk/[^/]+|(?:\\.\\./)+domain/(?:assistant|schemas|errors)|\\./(?!.*\\.\\.).+)$)',
+              message: 'agent may import only ai, @ai-sdk/*, zod, domain/assistant, domain/schemas, domain/errors and its own files.',
             },
           ],
         },
