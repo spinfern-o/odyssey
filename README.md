@@ -33,7 +33,8 @@ The shape of the code is one folder of business rules (`apps/api/src/domain`) th
 ## Setup and run
 
 You need **Docker** (Docker Desktop or Colima), **Node 24+** and **pnpm** (`corepack enable` gives you the right version).
-`jq` is only needed for the API examples.
+`jq` is only needed for the API examples. These local ports must be free: **54329** (database), **8787** (API) and
+**5173** (panel). Tested on macOS; Windows is untested.
 
 1. **Install**
    ```bash
@@ -56,6 +57,10 @@ You need **Docker** (Docker Desktop or Colima), **Node 24+** and **pnpm** (`core
    ```bash
    pnpm --filter web dev
    ```
+
+**If something fails:** first check that Docker is running (`docker ps` should answer). Then check the three ports above are
+free, and that `node -v` says 24 or higher. The notice about one package awaiting build approval during install, and the
+"no language model is configured" reply from the assistant, are expected and harmless: the assistant only needs a key.
 
 Useful afterwards:
 
