@@ -87,14 +87,16 @@ test('stale settings version returns current state', async () => {
   expect(await getSettings(db, ctx)).toMatchObject({ deliveryFeeCents: 300, version: 2 });
 });
 
-/** Resolves once some other session is queued for a lock on the table: a known point inside its statement. */
-async function lockWaiterOn(table: string): Promise<void> {
+/** Resolves once another session's statement matching the fragment is blocked on a lock: a known point mid-transaction. */
+async function lockWaiter(queryFragment: string): Promise<void> {
   for (let i = 0; i < 200; i += 1) {
-    const rows = await db.execute(sql`SELECT 1 FROM pg_locks WHERE NOT granted AND relation = ${table}::regclass`);
+    const rows = await db.execute(
+      sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid() AND position(${queryFragment} in query) > 0`,
+    );
     if (rows.length > 0) return;
     await new Promise((r) => setTimeout(r, 10));
   }
-  throw new Error(`no session waited for a lock on ${table}`);
+  throw new Error(`no session blocked on a lock while running ${queryFragment}`);
 }
 
 test('settings read sees settings and hours from one snapshot', async () => {
@@ -106,7 +108,7 @@ test('settings read sees settings and hours from one snapshot', async () => {
       // Holding the hours table makes the reader stop mid-read; then commit a change to both tables.
       await tx.execute(sql`LOCK TABLE opening_hours IN ACCESS EXCLUSIVE MODE`);
       read = getSettings(a.db, ctx);
-      await lockWaiterOn('opening_hours');
+      await lockWaiter('opening_hours');
       await tx.update(restaurantSettings).set({ deliveryFeeCents: 999, version: 2 }).where(eq(restaurantSettings.restaurantId, h.restaurantId));
       await tx
         .update(openingHours)
@@ -125,44 +127,48 @@ test('settings read sees settings and hours from one snapshot', async () => {
 });
 
 test('settings patch waits for in-flight submit', async () => {
-  const a = testDb();
-  const b = testDb();
-  let release: () => void = () => undefined;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
+  const q = await call(app, h.token, 'POST', '/quotes', {
+    customerId: h.customers.anna,
+    mode: 'delivery',
+    items: [{ menuItemId: h.items.margherita, quantity: 2 }],
   });
-  let locked: () => void = () => undefined;
-  const isLocked = new Promise<void>((resolve) => {
-    locked = resolve;
-  });
+  expect(q.status).toBe(201);
+  const quoteId = quoteViewSchema.parse(q.body).id;
+
+  const [a, b, c] = [testDb(), testDb(), testDb()];
+  const finished: string[] = [];
   try {
-    // Client A holds the settings row FOR SHARE, as submitOrder does for its whole transaction.
-    const holder = a.db.transaction(async (tx) => {
-      await tx.select({ v: restaurantSettings.version }).from(restaurantSettings).where(eq(restaurantSettings.restaurantId, h.restaurantId)).for('share');
-      locked();
-      await released;
-    });
-    await isLocked;
-
-    let resolved = false;
-    const patch = call(createApp({ db: b.db, clock: clock.now }), h.token, 'PATCH', '/settings', {
-      expectedVersion: 1,
-      patch: { deliveryFeeCents: 450 },
-    }).then((r) => {
-      resolved = true;
-      return r;
-    });
-    await new Promise((r) => setTimeout(r, 200));
-    expect(resolved).toBe(false);
-
-    release();
+    let submit: Promise<{ status: number; body: unknown }> | undefined;
+    let patch: Promise<{ status: number; body: unknown }> | undefined;
+    // Client C holds the menu row, so A's real submitOrder stops after its settings FOR SHARE, at the menu lock.
+    const holder = c.db.transaction(async (tx) => {
+      await tx.select({ id: menuItems.id }).from(menuItems).where(eq(menuItems.id, h.items.margherita)).for('update');
+      submit = call(createApp({ db: a.db, clock: clock.now }), h.token, 'POST', '/orders', { quoteId }, { 'Idempotency-Key': 'key-inflight-01' }).then((r) => {
+        finished.push('submit');
+        return r;
+      });
+      await lockWaiter('"menu_items"');
+      // Client B raises the fee mid-submit. It must queue behind A's settings lock, not slip in.
+      patch = call(createApp({ db: b.db, clock: clock.now }), h.token, 'PATCH', '/settings', {
+        expectedVersion: 1,
+        patch: { deliveryFeeCents: 450, deliveryMinCents: 3000 },
+      }).then((r) => {
+        finished.push('patch');
+        return r;
+      });
+      await lockWaiter('update "restaurant_settings"');
+    }); // commits, releasing the menu row: A finishes, then B
     await holder;
-    const res = await patch;
-    expect(res.status).toBe(200);
-    expect(await getSettings(db, ctx)).toMatchObject({ deliveryFeeCents: 450, version: 2 });
+    const [submitted, patched] = await Promise.all([submit, patch]);
+    expect(submitted?.status).toBe(201);
+    expect(patched?.status).toBe(200);
+    expect(finished).toEqual(['submit', 'patch']);
+    // The order is wholly the old configuration: old fee, and it passed the old 15.00 minimum.
+    const [order] = await db.select({ feeCents: orders.feeCents, totalCents: orders.totalCents }).from(orders).where(eq(orders.quoteId, quoteId));
+    expect(order).toEqual({ feeCents: 250, totalCents: 2450 });
+    expect(await getSettings(db, ctx)).toMatchObject({ deliveryFeeCents: 450, deliveryMinCents: 3000, version: 2 });
   } finally {
-    release();
-    await Promise.all([a.close(), b.close()]);
+    await Promise.all([a.close(), b.close(), c.close()]);
   }
 });
 

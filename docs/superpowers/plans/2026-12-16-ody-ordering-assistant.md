@@ -74,9 +74,10 @@ The main session is the **controller**. It writes no product code. Each task goe
 3. **Dispatch the spec reviewer** (fresh, read-only plus test commands). Give it the task text, the spec, and `git diff <base>..HEAD`. It checks that every step is done, every named test exists and asserts what the plan says, and nothing extra was built. It also checks the type pipeline: no hand-written API type, no cast, schemas derived from `db/schema.ts`.
 4. **Dispatch the security reviewer after every task, no exceptions** (every roster row; fresh, read-only plus tests). It gets the same inputs plus the adversarial checklist below. It must try at least one attack per checklist line by writing a throwaway test in `apps/api/tests/_probe/`, then delete it.
 4b. **Dispatch the SSOT reviewer after every task** (`subagent_type: ssot-reviewer`, defined in `.claude/agents/ssot-reviewer.md`). It hunts hardcoding and single-source-of-truth violations across the whole repo, not only the diff. Blocker and major findings go through the same fix round.
+4c. **Dispatch the guardrail agent after every task** (`subagent_type: guardrail-agent`, `.claude/agents/guardrail-agent.md`). It mechanically re-runs typecheck, lint and tests and checks the Global Constraints. Any violation is a blocker.
 5. **Findings format** (all reviewers): severity (`blocker`/`major`/`minor`), file and symbol, the input that triggers it, the consequence, and an acceptance test that would fail today.
 6. **Fix round.** The controller sends blocker and major findings to the **same** implementer (via SendMessage) with the acceptance tests. The implementer adds each test as a regression case, fixes the code where the problem originates, reruns, and commits. The same reviewer then reviews only the new diff.
-7. **Stop rule.** Stop when no blocker or major finding remains. After two fix rounds, the controller stops and asks the user. Minor findings go to `docs/engineering-note.md` under "Known limitations" unless they cost under 5 minutes to fix.
+7. **Stop rule.** Stop when no blocker or major finding remains. After two fix rounds, or on any open question, the controller sends it to the `decision-agent` (`.claude/agents/decision-agent.md`) and follows its `DECISION`. It contacts the user only when the decision-agent returns `ESCALATE`. Log each decision in `docs/engineering-note.md` under "Decisions". Minor findings go to `docs/engineering-note.md` under "Known limitations" unless they cost under 5 minutes to fix.
 8. **Record evidence.** Tick the task's checkboxes. Append one line to `docs/engineering-note.md` under "Agent log": the task, findings by severity, what was fixed, and the commit SHA. Task 10 uses this log for the two required "how I directed and verified coding agents" examples.
 
 ### Security reviewer checklist (adversarial)
@@ -534,7 +535,7 @@ test('racing menu patches: one wins', ...)
 
   **Routes:** use actor `operator`.
 
-  **"Waits for in-flight submit" test:** expose nothing new. Hold a raw `SELECT … FOR SHARE` on the settings row in client A's transaction, and assert that client B's PATCH promise is still unresolved after 200 ms, then resolves after A commits.
+  **"Waits for in-flight submit" test:** expose nothing new. Client C holds the quoted menu row `FOR UPDATE`, so client A's real `POST /orders` stops at its menu lock after taking settings `FOR SHARE`. Client B's `PATCH /settings` must then be seen blocked on a lock (`pg_stat_activity`). Commit C and assert A finishes before B and the stored order carries the old fee. Removing the `FOR SHARE` makes the test fail.
 
 - [ ] **Step 4: Run the tests and watch them pass.**
   Run: `pnpm --filter api test && pnpm contracts`. Expected: all pass (full suite, checking nothing earlier regressed).

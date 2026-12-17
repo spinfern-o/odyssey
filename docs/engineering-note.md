@@ -52,6 +52,7 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - AI SDK 7.1.9 with `@ai-sdk/anthropic` 4.0.122. `ai/test` exports `MockLanguageModelV4` (and `MockLanguageModelV3`).
   The Anthropic provider 4.x implements the V4 model spec, so Task 8 should use `MockLanguageModelV4`.
 - `wrangler dev` smoke (`pnpm smoke`) proves the Worker path with `nodejs_compat` and postgres.js.
+- Audit fix round (2026-12-16): one stored-proposal decoder for reads and confirm (corrupt or mismatched rows → 409 / persisted `conflicted`), per-weekday hours previews, expiry derived on GET; DB bound to loopback; `resetDb` checks `current_database()` = `ody_test`; settings read in one statement; the in-flight-submit test drives real `POST /orders` vs `PATCH /settings` (fails if submit's `FOR SHARE` is removed).
 
 ## Known limitations
 
