@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DEFAULT_GEMINI_MODEL_ID, DEFAULT_GROQ_MODEL_ID } from '../src/agent/limits';
+import { DEFAULT_GEMINI_MODEL_ID, DEFAULT_GROQ_MODEL_ID, resolveModelId } from '../src/agent/limits';
 import { buildModels, MODEL_KEY_VARS, modelKeys } from '../src/agent/models';
 
 // Fake keys: building a model makes no network call.
@@ -34,12 +34,18 @@ test('the default ids are distinct and no key ever appears in a model id', () =>
 const env = (values: Record<string, unknown>): Record<string, unknown> => values;
 const idsFor = (odyModel: unknown) => buildModels(env({ GROQ_API_KEY: 'k', ODY_MODEL: odyModel })).map((m) => m.id);
 
-test.each(['../x?alt=1', 'a b', ' ', 'x'.repeat(101), 'gsk_abcdefghijklmnop', 'AIzaSyAbcdef', 'a/../b', 'a//b', '/abs', 'id\nnext'])('an unsafe model id %j falls back to the default', (bad) => {
+test.each(['../x?alt=1', 'a b', ' ', 'x'.repeat(101), 'gsk_abcdefghijklmnop', 'AIzaSyAbcdef', 'a/../b', 'a//b', '/abs', 'id\nnext', 'sk-proj-abc123', 'sk_live_abc', 'SK-upper', 'a'.repeat(24), 'f'.repeat(32), 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo', 'id=abc', 'a\tb'])('an unsafe model id %j falls back to the default', (bad) => {
   expect(idsFor(bad)).toEqual([DEFAULT_GROQ_MODEL_ID]);
 });
 
-test.each(['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'gemini-3.6-flash', 'meta-llama/llama-4-scout-17b-16e-instruct', 'x'.repeat(100)])('a normal model id %j is kept', (good) => {
+test.each(['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'gemini-3.6-flash', 'meta-llama/llama-4-scout-17b-16e-instruct', 'a-'.repeat(50).slice(0, 99)])('a normal model id %j is kept', (good) => {
   expect(idsFor(good)).toEqual([good]);
+});
+
+test('a pasted secret is never echoed as the model id', () => {
+  const resolved = resolveModelId('sk-proj-abc123', DEFAULT_GROQ_MODEL_ID);
+  expect(resolved).toBe(DEFAULT_GROQ_MODEL_ID);
+  for (const real of ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'gemini-3.6-flash']) expect(resolveModelId(real, 'D')).toBe(real);
 });
 
 test('non-string env values are treated as unset, never thrown on', () => {

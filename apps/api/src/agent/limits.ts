@@ -17,8 +17,12 @@ export const DEFAULT_GROQ_MODEL_ID = 'llama-3.3-70b-versatile';
 export const DEFAULT_GEMINI_MODEL_ID = 'gemini-3.6-flash';
 /** A provider model id: letters, digits and . _ : -, optionally one "org/name" slash; no "..", at most 100 characters. */
 const MODEL_ID = /^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)?$/;
-/** Provider API keys are never model ids; a key pasted into the wrong variable must not reach a URL or a trace. */
-const KEY_SHAPED = /^(gsk_|AIza)/;
+/**
+ * Secret shapes: provider key prefixes (gsk_, AIza, sk-, sk_) and any 24+ run of letters and digits with no separator
+ * (long hex or base64-looking tokens). Real ids are words joined by - . _ and stay below that run length. A key pasted
+ * into the wrong variable must not reach a URL, a trace or TurnResult.model. ("=" and whitespace fail MODEL_ID anyway.)
+ */
+const KEY_SHAPED = /^(gsk_|AIza|sk[-_])|[A-Za-z0-9]{24,}/i;
 export const isSafeModelId = (id: string): boolean => id.length <= 100 && MODEL_ID.test(id) && !id.includes('..') && !KEY_SHAPED.test(id);
 /** The configured id when it is safe, otherwise the default (never an error: a bad env value must not take the assistant down). */
 export const resolveModelId = (configured: unknown, defaultId: string): string => {

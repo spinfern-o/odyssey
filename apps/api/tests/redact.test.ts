@@ -101,3 +101,24 @@ test('Map object keys do not collapse to [object Object]', () => {
   expect(Object.values(numbers(out)).sort()).toEqual([1, 2]);
   expect(JSON.stringify(out)).not.toContain('[object Object]');
 });
+
+test('an own __proto__ key survives as an own property and pollutes nothing', () => {
+  const input: Record<string, unknown> = {};
+  Object.defineProperty(input, '__proto__', { value: { a: 1 }, enumerable: true, configurable: true, writable: true });
+  const out = redact(input, []);
+  expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toEqual({ a: 1 });
+  expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+  expect(Reflect.get({}, 'a')).toBeUndefined();
+});
+
+test('the collision suffix loops until the name is free', () => {
+  const out = numbers(redact({ 'a#2': 1, a: 2, 'b#2': 9 }, []));
+  expect(Object.keys(out)).toHaveLength(3);
+  const secretKeys = numbers(redact({ 'a#2': 1, 'ax': 2, 'ay': 3 }, ['x', 'y']));
+  expect(Object.keys(secretKeys)).toHaveLength(3);
+  expect(Object.values(secretKeys).sort()).toEqual([1, 2, 3]);
+});
+
+test('zero-padded ids, 0.12345678 and dotted IPv4 are redacted (the safe direction)', () => {
+  for (const text of ['0.12345678', 'id 000123456789 x', '192.168.100.200']) expect(redact(text, [])).not.toMatch(/\d{4}/);
+});

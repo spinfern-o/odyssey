@@ -12,7 +12,8 @@ const PLUS_PHONE = String.raw`\+\d[\d ]{7,}`;
 const NATIONAL_PHONE = String.raw`(?<![\d.-])0\d{8,}(?![\d.-])`;
 // Separated groups (space, dot or dash), no plus: 06 1234 5678, 06.12.34.56.78, +31-6-1234-5678.
 // Shortcut: 3+ separated groups totalling 8+ digits, or two groups starting with 0, count as a phone; a list of bare
-// numbers such as "1100 2200 3300" in free text would too.
+// numbers such as "1100 2200 3300" in free text would too. Also redacted, in the safe direction: 0.12345678, zero-padded
+// ids such as 000123456789, and dotted IPv4 addresses (4 groups, 8+ digits).
 const SEPARATED_PHONE = String.raw`(?<![\d.-])\d{1,10}(?:[ .-]\d{1,10})+(?![\d.-])`;
 const SCAN = new RegExp(`(${KEEP})|(${PLUS_PHONE})|(${NATIONAL_PHONE})|(${SEPARATED_PHONE})`, 'gi');
 
@@ -40,8 +41,10 @@ export function redact(value: unknown, secrets: readonly string[]): unknown {
     const out: Record<string, unknown> = {};
     pairs.forEach(([key, x], i) => {
       const clean = scrub(key);
-      const name = Object.hasOwn(out, clean) ? `${clean}#${String(i)}` : clean;
-      out[name] = PHONE_KEY.test(key) ? REDACTED : walk(x);
+      let name = clean;
+      for (let n = i; Object.hasOwn(out, name); n += 1) name = `${clean}#${String(n)}`; // loop until the name is free
+      // defineProperty, not assignment: an own "__proto__" key must stay an own property, never set the prototype.
+      Object.defineProperty(out, name, { value: PHONE_KEY.test(key) ? REDACTED : walk(x), enumerable: true, writable: true, configurable: true });
     });
     return out;
   };
