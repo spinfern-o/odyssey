@@ -3,11 +3,10 @@ import { authInit } from './api/auth';
 import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure';
 import { formatMoney, formatTime, pick } from './format';
 import { getOrders, getOrdersId, postOrdersIdActions } from './generated/api';
-import { GetOrdersStatus, OrderActionCommandAction, type OrderDetail, type OrderSummary } from './generated/model';
+import { GetOrdersStatus, type OrderActionCommandAction, type OrderDetail, type OrderSummary } from './generated/model';
 import { ErrorBox, Field } from './ui';
 
 const STATUSES = Object.values(GetOrdersStatus);
-const ACTIONS = Object.values(OrderActionCommandAction);
 
 export function Orders() {
   const [filter, setFilter] = useState<GetOrdersStatus | undefined>(undefined);
@@ -18,46 +17,47 @@ export function Orders() {
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (init: RequestInit) => {
     try {
-      const res = await getOrders(filter === undefined ? undefined : { status: filter }, authInit());
+      const res = await getOrders(filter === undefined ? undefined : { status: filter }, init);
       if (res.status === 200) setOrders(res.data);
       else setFailure(failureOfEnvelope(res.data));
-    } catch (e) {
-      setFailure(failureOfThrown(e));
+    } catch {
+      setFailure(failureOfThrown());
     }
   }, [filter]);
 
-  const loadDetail = useCallback(async (id: string) => {
+  const loadDetail = useCallback(async (id: string, init: RequestInit) => {
     try {
-      const res = await getOrdersId(id, authInit());
+      const res = await getOrdersId(id, init);
       if (res.status === 200) setDetail(res.data);
       else setFailure(failureOfEnvelope(res.data));
-    } catch (e) {
-      setFailure(failureOfThrown(e));
+    } catch {
+      setFailure(failureOfThrown());
     }
   }, []);
 
   useEffect(() => {
-    void loadList();
+    void loadList(authInit());
   }, [loadList]);
 
   useEffect(() => {
-    if (selected !== null) void loadDetail(selected);
+    if (selected !== null) void loadDetail(selected, authInit());
   }, [selected, loadDetail]);
 
   async function act(order: OrderDetail, action: OrderActionCommandAction) {
+    const init = authInit(); // one token per handler: a tenant switch mid-flight must not re-aim follow-ups
     setBusy(true);
     setFailure(null);
     setResult(null);
     try {
-      const res = await postOrdersIdActions(order.id, { action, expectedVersion: order.version }, authInit());
+      const res = await postOrdersIdActions(order.id, { action, expectedVersion: order.version }, init);
       if (res.status === 200) {
         setResult(`${action}: ${res.data.fromStatus} to ${res.data.toStatus}, version ${String(res.data.version)}`);
       } else setFailure(failureOfEnvelope(res.data));
-      await Promise.all([loadList(), loadDetail(order.id)]);
-    } catch (e) {
-      setFailure(failureOfThrown(e));
+      await Promise.all([loadList(init), loadDetail(order.id, init)]);
+    } catch {
+      setFailure(failureOfThrown());
     } finally {
       setBusy(false);
     }
@@ -121,14 +121,15 @@ export function Orders() {
             </div>
             <p className="muted">{detail.mode} for {formatTime(detail.fulfillmentAt)}, version {detail.version}</p>
             <div className="row" role="group" aria-label="Order actions">
-              {ACTIONS.map((a) => (
+              {detail.allowedActions.length === 0 && <span className="muted">No actions available for a {detail.status} order.</span>}
+              {detail.allowedActions.map((a) => (
                 <button key={a} type="button" disabled={busy} onClick={() => void act(detail, a)}>
                   {a}
                 </button>
               ))}
             </div>
             <div aria-live="polite">{result !== null && <div className="notice notice-ok">{result}</div>}</div>
-            {failure !== null && <ErrorBox failure={failure} onReload={() => { void loadList(); void loadDetail(detail.id); setFailure(null); }} />}
+            {failure !== null && <ErrorBox failure={failure} onReload={() => { const init = authInit(); void loadList(init); void loadDetail(detail.id, init); setFailure(null); }} />}
             <table>
               <thead>
                 <tr><th scope="col">Item</th><th scope="col" className="num">Qty</th><th scope="col" className="num">Unit</th><th scope="col" className="num">Line</th></tr>

@@ -2,23 +2,33 @@ import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import { authInit } from './api/auth';
 import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure';
 import { clockToMinutes, formatMoney, minutesToClock, weekdayName } from './format';
-import { ErrorEnvelopeErrorCode, type Settings as SettingsData, type SettingsPatchCommandPatchHoursItem } from './generated/model';
+import { ErrorEnvelopeErrorCode, type Settings as SettingsData, type SettingsPatchCommandPatch, type SettingsPatchCommandPatchHoursItem } from './generated/model';
 import { getSettings, patchSettings } from './generated/api';
 import { ErrorBox, Field } from './ui';
 
-const BOOLS = [
-  ['acceptingOrders', 'Accepting orders'],
-  ['pickupEnabled', 'Pickup enabled'],
-  ['deliveryEnabled', 'Delivery enabled'],
-  ['autoAccept', 'Auto-accept orders'],
-] as const satisfies readonly (readonly [keyof SettingsData, string])[];
+type Patch = SettingsPatchCommandPatch;
+type KeysOfType<V> = { [K in keyof Patch]-?: NonNullable<Patch[K]> extends V ? K : never }[keyof Patch];
+type BoolKey = KeysOfType<boolean>;
+type NumKey = KeysOfType<number>;
 
-const NUMBERS = [
-  ['prepMinutes', 'Prep time (minutes)', false],
-  ['pickupMinCents', 'Pickup minimum (cents)', true],
-  ['deliveryMinCents', 'Delivery minimum (cents)', true],
-  ['deliveryFeeCents', 'Delivery fee (cents)', true],
-] as const satisfies readonly (readonly [keyof SettingsData, string, boolean])[];
+// Labels match apps/api/src/domain/propose.ts LABELS so the form and the proposal previews read the same.
+// A Record over the generated patch keys: a setting the API adds fails typecheck here until it has a field.
+const BOOLS: Record<BoolKey, string> = {
+  acceptingOrders: 'Accepting orders',
+  pickupEnabled: 'Pickup',
+  deliveryEnabled: 'Delivery',
+  autoAccept: 'Auto-accept',
+};
+const NUMBERS: Record<NumKey, { label: string; money: boolean }> = {
+  prepMinutes: { label: 'Prep time (minutes)', money: false },
+  pickupMinCents: { label: 'Pickup minimum', money: true },
+  deliveryMinCents: { label: 'Delivery minimum', money: true },
+  deliveryFeeCents: { label: 'Delivery fee', money: true },
+};
+const isBoolKey = (k: string): k is BoolKey => k in BOOLS;
+const isNumKey = (k: string): k is NumKey => k in NUMBERS;
+const BOOL_KEYS = Object.keys(BOOLS).filter(isBoolKey);
+const NUM_KEYS = Object.keys(NUMBERS).filter(isNumKey);
 
 interface DayDraft {
   open: boolean;
@@ -27,8 +37,8 @@ interface DayDraft {
 }
 
 interface Draft {
-  bools: Record<(typeof BOOLS)[number][0], boolean>;
-  numbers: Record<(typeof NUMBERS)[number][0], string>;
+  bools: ReadonlyMap<BoolKey, boolean>;
+  numbers: ReadonlyMap<NumKey, string>;
   timezone: string;
   days: DayDraft[];
 }
@@ -37,13 +47,8 @@ const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 
 function toDraft(s: SettingsData): Draft {
   return {
-    bools: { acceptingOrders: s.acceptingOrders, pickupEnabled: s.pickupEnabled, deliveryEnabled: s.deliveryEnabled, autoAccept: s.autoAccept },
-    numbers: {
-      prepMinutes: String(s.prepMinutes),
-      pickupMinCents: String(s.pickupMinCents),
-      deliveryMinCents: String(s.deliveryMinCents),
-      deliveryFeeCents: String(s.deliveryFeeCents),
-    },
+    bools: new Map(BOOL_KEYS.map((k) => [k, s[k]])),
+    numbers: new Map(NUM_KEYS.map((k) => [k, String(s[k])])),
     timezone: s.timezone,
     days: WEEKDAYS.map((weekday) => {
       const h = s.hours.find((x) => x.weekday === weekday);
@@ -59,21 +64,21 @@ export function Settings() {
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (init: RequestInit) => {
     setFailure(null);
     try {
-      const res = await getSettings(authInit());
+      const res = await getSettings(init);
       if (res.status === 200) {
         setLoaded(res.data);
         setDraft(toDraft(res.data));
       } else setFailure(failureOfEnvelope(res.data));
-    } catch (e) {
-      setFailure(failureOfThrown(e));
+    } catch {
+      setFailure(failureOfThrown());
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(authInit());
   }, [load]);
 
   async function save(e: SyntheticEvent) {
@@ -90,38 +95,35 @@ export function Settings() {
       }
       hours.push({ weekday, opensMin, closesMin });
     }
-    const { prepMinutes, pickupMinCents, deliveryMinCents, deliveryFeeCents } = draft.numbers;
+    const patch: Patch = { timezone: draft.timezone, hours };
+    for (const k of BOOL_KEYS) patch[k] = draft.bools.get(k) ?? false;
+    for (const k of NUM_KEYS) {
+      const text = (draft.numbers.get(k) ?? '').trim();
+      const n = Number(text);
+      if (text === '' || !Number.isInteger(n) || n < 0) {
+        setFailure({ code: ErrorEnvelopeErrorCode.VALIDATION_FAILED, message: `${NUMBERS[k].label}: enter a whole number, 0 or more` });
+        return;
+      }
+      patch[k] = n;
+    }
+    const init = authInit(); // one token per handler: a tenant switch mid-flight must not re-aim the reload
     setBusy(true);
     setFailure(null);
     setSaved(null);
     try {
-      const res = await patchSettings(
-        {
-          expectedVersion: loaded.version,
-          patch: {
-            ...draft.bools,
-            timezone: draft.timezone,
-            prepMinutes: Number(prepMinutes),
-            pickupMinCents: Number(pickupMinCents),
-            deliveryMinCents: Number(deliveryMinCents),
-            deliveryFeeCents: Number(deliveryFeeCents),
-            hours,
-          },
-        },
-        authInit(),
-      );
+      const res = await patchSettings({ expectedVersion: loaded.version, patch }, init);
       if (res.status === 200) {
         setSaved(`Saved. Version ${String(res.data.version)}, changed: ${res.data.changed.join(', ') || 'nothing'}`);
-        await load();
+        await load(init);
       } else setFailure(failureOfEnvelope(res.data));
-    } catch (err) {
-      setFailure(failureOfThrown(err));
+    } catch {
+      setFailure(failureOfThrown());
     } finally {
       setBusy(false);
     }
   }
 
-  if (draft === null || loaded === null) return failure === null ? <p className="muted">Loading settings</p> : <ErrorBox failure={failure} onReload={() => void load()} />;
+  if (draft === null || loaded === null) return failure === null ? <p className="muted">Loading settings</p> : <ErrorBox failure={failure} onReload={() => void load(authInit())} />;
 
   return (
     <form onSubmit={(e) => void save(e)} className="stack">
@@ -131,10 +133,10 @@ export function Settings() {
       </div>
       <fieldset className="grid">
         <legend>Service</legend>
-        {BOOLS.map(([key, label]) => (
+        {BOOL_KEYS.map((key) => (
           <label key={key} className="check">
-            <input type="checkbox" checked={draft.bools[key]} onChange={(e) => { setDraft({ ...draft, bools: { ...draft.bools, [key]: e.target.checked } }); }} />
-            {label}
+            <input type="checkbox" checked={draft.bools.get(key) ?? false} onChange={(e) => { setDraft({ ...draft, bools: new Map(draft.bools).set(key, e.target.checked) }); }} />
+            {BOOLS[key]}
           </label>
         ))}
       </fieldset>
@@ -143,22 +145,19 @@ export function Settings() {
         <Field label="Timezone">
           <input value={draft.timezone} onChange={(e) => { setDraft({ ...draft, timezone: e.target.value }); }} />
         </Field>
-        {NUMBERS.map(([key, label, money]) => (
-          <Field key={key} label={label}>
-            <input
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={draft.numbers[key]}
-              onChange={(e) => { setDraft({ ...draft, numbers: { ...draft.numbers, [key]: e.target.value } }); }}
-            />
-            {money && <span className="hint num">{Number.isFinite(Number(draft.numbers[key])) ? formatMoney(Number(draft.numbers[key])) : ''}</span>}
-          </Field>
-        ))}
+        {NUM_KEYS.map((key) => {
+          const text = draft.numbers.get(key) ?? '';
+          const n = Number(text);
+          return (
+            <Field key={key} label={NUMBERS[key].label}>
+              <input type="number" min={0} step={1} inputMode="numeric" value={text} onChange={(e) => { setDraft({ ...draft, numbers: new Map(draft.numbers).set(key, e.target.value) }); }} />
+              {NUMBERS[key].money && <span className="hint num">{text.trim() !== '' && Number.isFinite(n) ? `${formatMoney(n)} (cents)` : 'cents'}</span>}
+            </Field>
+          );
+        })}
       </fieldset>
       <fieldset>
-        <legend>Weekly hours</legend>
+        <legend>Opening hours</legend>
         <div className="hours">
           {draft.days.map((day, weekday) => (
             <div key={weekday} className="row">
@@ -177,12 +176,12 @@ export function Settings() {
         <button type="submit" className="primary" disabled={busy}>
           Save settings
         </button>
-        <button type="button" onClick={() => void load()} disabled={busy}>
+        <button type="button" onClick={() => void load(authInit())} disabled={busy}>
           Discard and reload
         </button>
       </div>
       <div aria-live="polite">{saved !== null && <div className="notice notice-ok">{saved}</div>}</div>
-      {failure !== null && <ErrorBox failure={failure} onReload={() => void load()} />}
+      {failure !== null && <ErrorBox failure={failure} onReload={() => void load(authInit())} />}
     </form>
   );
 }

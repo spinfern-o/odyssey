@@ -23,6 +23,7 @@ export * from './orderActionReceipt';
 export * from './orderActionReceiptFromStatus';
 export * from './orderActionReceiptToStatus';
 export * from './orderDetail';
+export * from './orderDetailAllowedActionsItem';
 export * from './orderDetailEventsItem';
 export * from './orderDetailEventsItemActor';
 export * from './orderDetailEventsItemFromStatus';

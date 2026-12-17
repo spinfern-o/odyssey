@@ -268,6 +268,8 @@ export const orderDetailSchema = orderSummarySchema.extend({
       lineTotalCents: true,
     }),
   ),
+  // Derived from domain/lifecycle in getOrder; clients render these and never keep a transition table.
+  allowedActions: z.array(orderActionSchema),
   events: z.array(
     createSelectSchema(orderEvents, { at: isoInstant }).pick({
       fromStatus: true,

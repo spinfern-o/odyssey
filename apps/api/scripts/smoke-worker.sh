@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+PORT=$(node -p "JSON.parse(require('fs').readFileSync('wrangler.jsonc', 'utf8')).dev.port")
 LOG=$(mktemp)
-pnpm exec wrangler dev --port 8787 >"$LOG" 2>&1 &
+pnpm exec wrangler dev >"$LOG" 2>&1 &
 PID=$!
 trap 'kill $PID 2>/dev/null || true; pkill -P $PID 2>/dev/null || true; rm -f "$LOG"' EXIT
 for _ in $(seq 1 30); do
-  BODY=$(curl -fsS http://localhost:8787/ready 2>/dev/null || true)
+  BODY=$(curl -fsS http://localhost:$PORT/ready 2>/dev/null || true)
   if [ -n "$BODY" ]; then
     if [ "$BODY" = '{"database":"ok"}' ]; then echo "smoke ok"; exit 0; fi
     echo "unexpected body: $BODY" >&2; exit 1

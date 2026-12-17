@@ -2,6 +2,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import type { Executor } from '../db/client';
 import { orderEvents, orderLines, orders } from '../db/schema';
 import { DomainError } from './errors';
+import { allowedActions } from './lifecycle';
 import type { OrderDetail, OrderFilter, OrderSummary } from './schemas';
 import type { TenantContext } from './tenant';
 
@@ -54,7 +55,7 @@ export async function getOrder(db: Executor, ctx: TenantContext, orderId: string
     .where(and(eq(orderEvents.restaurantId, ctx.restaurantId), eq(orderEvents.orderId, orderId)))
     .orderBy(asc(orderEvents.at), asc(orderEvents.id));
 
-  return { ...toSummary(row), lines, events: events.map((e) => ({ ...e, at: e.at.toISOString() })) };
+  return { ...toSummary(row), lines, allowedActions: allowedActions(row.status), events: events.map((e) => ({ ...e, at: e.at.toISOString() })) };
 }
 
 export async function listOrders(db: Executor, ctx: TenantContext, filter: OrderFilter): Promise<OrderSummary[]> {

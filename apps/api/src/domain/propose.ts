@@ -32,6 +32,7 @@ const LABELS: Record<SettingsField, string> = {
 const MONEY: ReadonlySet<SettingsField> = new Set(settingsFieldSchema.options.filter((f) => f.endsWith('Cents')));
 
 /** Integer arithmetic, no locale: 350 -> "€3.50". */
+// Mirrored in apps/web/src/format.ts (euros, HH:MM); keep in step.
 const euros = (cents: number) => `€${String(Math.trunc(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
 
 type SettingValue = SettingsWritable[SettingsField];

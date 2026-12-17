@@ -4,6 +4,7 @@ import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure'
 import { postAssistantTurn, postProposalsIdConfirm } from './generated/api';
 import {
   ErrorEnvelopeErrorCode,
+  ProposalViewKind,
   ProposalViewStatus,
   TurnInputMessagesItemRole,
   TurnResultStoppedBy,
@@ -14,8 +15,9 @@ import {
 } from './generated/model';
 import { ErrorBox } from './ui';
 
-// The server caps history at 20 messages.
-const MAX_HISTORY = 20;
+// Limits come from apps/api/openapi.json via vite.config.ts.
+const MAX_HISTORY = __TURN_MAX_MESSAGES__;
+const MAX_CONTENT = __TURN_MAX_CONTENT__;
 
 interface Turn {
   user: string;
@@ -28,7 +30,7 @@ function historyOf(turns: readonly Turn[], next: string): TurnInputMessagesItem[
   const all: TurnInputMessagesItem[] = turns.flatMap((t) => {
     const user: TurnInputMessagesItem = { role: TurnInputMessagesItemRole.user, content: t.user };
     // An empty reply cannot be sent back (content must be non-empty).
-    return t.result.reply === '' ? [user] : [user, { role: TurnInputMessagesItemRole.assistant, content: t.result.reply }];
+    return t.result.reply === '' ? [user] : [user, { role: TurnInputMessagesItemRole.assistant, content: t.result.reply.slice(0, MAX_CONTENT) }];
   });
   const tail = [...all, { role: TurnInputMessagesItemRole.user, content: next }].slice(-MAX_HISTORY);
   return tail[0]?.role === TurnInputMessagesItemRole.assistant ? tail.slice(1) : tail;
@@ -60,7 +62,7 @@ function Proposal({ proposal, outcome, busy, onConfirm }: { proposal: ProposalVi
         <span className={`badge p-${status}`}>{status}</span>
       </div>
       <ul>
-        {preview.kind === 'settings_patch' ? (
+        {preview.kind === ProposalViewKind.settings_patch ? (
           preview.changes.map((c) => <li key={c.field}>{c.display}</li>)
         ) : (
           <li>
@@ -98,8 +100,8 @@ export function Assistant() {
         setTurns([...turns, { user: message, result: res.data }]);
         setText('');
       } else setFailure(failureOfEnvelope(res.data));
-    } catch (err) {
-      setFailure(failureOfThrown(err));
+    } catch {
+      setFailure(failureOfThrown());
     } finally {
       setSending(false);
     }
@@ -111,8 +113,8 @@ export function Assistant() {
     try {
       const res = await postProposalsIdConfirm(id, authInit());
       outcome = res.status === 200 ? { receipt: res.data.receipt } : { failure: failureOfEnvelope(res.data) };
-    } catch (err) {
-      outcome = { failure: failureOfThrown(err) };
+    } catch {
+      outcome = { failure: failureOfThrown() };
     }
     setOutcomes((prev) => new Map(prev).set(id, outcome));
     setConfirming(null);
@@ -150,7 +152,7 @@ export function Assistant() {
       <form onSubmit={(e) => void send(e)} className="row compose">
         <label className="field grow">
           <span>Message</span>
-          <textarea rows={2} value={text} onChange={(e) => { setText(e.target.value); }} />
+          <textarea rows={2} maxLength={MAX_CONTENT} value={text} onChange={(e) => { setText(e.target.value); }} />
         </label>
         <button type="submit" className="primary" disabled={sending || text.trim() === ''}>
           {sending ? 'Sending' : 'Send'}

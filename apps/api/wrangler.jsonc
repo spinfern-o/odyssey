@@ -2,5 +2,6 @@
   "name": "ody-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-03-26",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
+  "dev": { "port": 8787 }
 }

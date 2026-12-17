@@ -1,3 +1,4 @@
+// Mirrored by apps/api/src/domain/hours.ts WEEKDAY_NAMES and apps/api/src/domain/propose.ts hhmm/euros; keep in step.
 // Single place for display formatting. Money is always integer cents on the wire.
 const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
 

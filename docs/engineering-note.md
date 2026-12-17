@@ -79,3 +79,11 @@ Clean run after deleting both probes: `pnpm lint` exit 0, `pnpm typecheck` exit 
 - `agent/**` receives the raw `Db` handle inside its deps (to pass to `assistantFor`). Lint blocks importing tables, drizzle and every non-facade domain module, but not a raw `db.execute` call written in `agent/`. Review, not tooling, guards that.
 - Menu item `name` and order line `itemName` are given to the model outside `untrusted`. No route lets a customer set them; only the seed and operators do.
 - Agent tests drive `runTurn` directly where they need an injected timeout or a closed DB client; the HTTP route is exercised for auth, validation, 413, unknown tools, model failure and unreadable proposals.
+- Money, HH:MM and weekday formatting are implemented separately in `apps/web/src/format.ts` and in `apps/api` (`hours.ts`, `propose.ts`); each carries a cross-reference comment.
+- Order-action proposals carry no server `display` line; the panel composes one from the preview fields.
+- The panel's order list load is not cancellable; a slow response after a tenant switch is dropped only because the panel remounts.
+- Server error messages are rendered verbatim by the panel (text only, never HTML).
+- The local database URL is typed in four config files.
+- CSS status classes (`.s-*`, `.p-*`) re-list order and proposal statuses.
+- The bundled demo tokens in `apps/web/src/tokens.ts` are demo-only by assignment; a test (`web-tokens.test.ts`) keeps them in step with the seed.
+- The panel was not browser-tested; only an HTTP-level smoke through the Vite proxy was run.

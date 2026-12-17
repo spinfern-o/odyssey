@@ -460,6 +460,18 @@
               ]
             }
           },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "accept",
+                "reject",
+                "cancel",
+                "complete"
+              ]
+            }
+          },
           "events": {
             "type": "array",
             "items": {
@@ -531,6 +543,7 @@
           "fulfillmentAt",
           "createdAt",
           "lines",
+          "allowedActions",
           "events"
         ]
       },

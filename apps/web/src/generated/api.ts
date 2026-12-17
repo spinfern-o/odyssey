@@ -79,7 +79,7 @@ export const getGetReadyUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/ready`
+  return `/api/ready`
 }
 
 export const getReady = async ( options?: RequestInit): Promise<getReadyResponse> => {
@@ -126,7 +126,7 @@ export const getGetRestaurantUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/restaurant`
+  return `/api/restaurant`
 }
 
 export const getRestaurant = async ( options?: RequestInit): Promise<getRestaurantResponse> => {
@@ -173,7 +173,7 @@ export const getGetSettingsUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/settings`
+  return `/api/settings`
 }
 
 export const getSettings = async ( options?: RequestInit): Promise<getSettingsResponse> => {
@@ -235,7 +235,7 @@ export const getPatchSettingsUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/settings`
+  return `/api/settings`
 }
 
 export const patchSettings = async (settingsPatchCommand: SettingsPatchCommand, options?: RequestInit): Promise<patchSettingsResponse> => {
@@ -280,7 +280,7 @@ export const getGetMenuUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/menu`
+  return `/api/menu`
 }
 
 export const getMenu = async ( options?: RequestInit): Promise<getMenuResponse> => {
@@ -327,7 +327,7 @@ export const getGetCustomersUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/customers`
+  return `/api/customers`
 }
 
 export const getCustomers = async ( options?: RequestInit): Promise<getCustomersResponse> => {
@@ -379,7 +379,7 @@ export const getPostCustomersUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/customers`
+  return `/api/customers`
 }
 
 export const postCustomers = async (createCustomer: CreateCustomer, options?: RequestInit): Promise<postCustomersResponse> => {
@@ -434,7 +434,7 @@ export const getPostQuotesUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/quotes`
+  return `/api/quotes`
 }
 
 export const postQuotes = async (quoteInput: QuoteInput, options?: RequestInit): Promise<postQuotesResponse> => {
@@ -504,7 +504,7 @@ export const getPostOrdersUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders`
+  return `/api/orders`
 }
 
 export const postOrders = async (submitOrder: SubmitOrder, options?: RequestInit): Promise<postOrdersResponse> => {
@@ -561,7 +561,7 @@ export const getGetOrdersUrl = (params?: GetOrdersParams,) => {
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders?${stringifiedParams}` : `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders`
+  return stringifiedParams.length > 0 ? `/api/orders?${stringifiedParams}` : `/api/orders`
 }
 
 export const getOrders = async (params?: GetOrdersParams, options?: RequestInit): Promise<getOrdersResponse> => {
@@ -618,7 +618,7 @@ export const getGetOrdersIdUrl = (id: string,) => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders/${id}`
+  return `/api/orders/${id}`
 }
 
 export const getOrdersId = async (id: string, options?: RequestInit): Promise<getOrdersIdResponse> => {
@@ -680,7 +680,7 @@ export const getPostOrdersIdActionsUrl = (id: string,) => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/orders/${id}/actions`
+  return `/api/orders/${id}/actions`
 }
 
 export const postOrdersIdActions = async (id: string,
@@ -741,7 +741,7 @@ export const getPatchMenuItemsIdUrl = (id: string,) => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/menu-items/${id}`
+  return `/api/menu-items/${id}`
 }
 
 export const patchMenuItemsId = async (id: string,
@@ -802,7 +802,7 @@ export const getGetProposalsIdUrl = (id: string,) => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/proposals/${id}`
+  return `/api/proposals/${id}`
 }
 
 export const getProposalsId = async (id: string, options?: RequestInit): Promise<getProposalsIdResponse> => {
@@ -869,7 +869,7 @@ export const getPostProposalsIdConfirmUrl = (id: string,) => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/proposals/${id}/confirm`
+  return `/api/proposals/${id}/confirm`
 }
 
 export const postProposalsIdConfirm = async (id: string, options?: RequestInit): Promise<postProposalsIdConfirmResponse> => {
@@ -926,7 +926,7 @@ export const getPostAssistantTurnUrl = () => {
 
 
 
-  return `${(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')}/assistant/turn`
+  return `/api/assistant/turn`
 }
 
 export const postAssistantTurn = async (turnInput: TurnInput, options?: RequestInit): Promise<postAssistantTurnResponse> => {

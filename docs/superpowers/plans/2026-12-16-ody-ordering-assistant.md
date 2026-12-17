@@ -111,7 +111,7 @@ Blocker and major findings go back through the fix round, using a fresh implemen
   - `apps/api/src`: `db/schema.ts` (empty export for now), `db/client.ts`, `domain/clock.ts`, `domain/errors.ts`, `http/errors.ts`, `http/routes/ready.ts`, `app.ts`, `worker.ts`
   - `apps/api/scripts`: `emit-openapi.ts`, `smoke-worker.sh`
   - `apps/api/tests`: `helpers.ts`, `runtime.test.ts`
-  - `apps/web`: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `orval.config.ts`, `src/main.tsx`, `src/App.tsx`, `src/api/fetcher.ts`
+  - `apps/web`: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `orval.config.ts`, `src/main.tsx`, `src/App.tsx`, `src/api/auth.ts`
 
 **Interfaces:**
 - Produces:
@@ -181,7 +181,7 @@ test('openapi document lists /ready', () => {
 - [ ] **Step 6: Wire the contract pipeline end to end**
 
   - `orval.config.ts` reads `../api/openapi.json` and writes `src/generated/` using `client: 'fetch'`.
-  - Its mutator is `src/api/fetcher.ts`, which adds the base URL and the `Authorization: Bearer <token>` header from a module-level setter. This is the only hand-written transport code in web; it contains no entity types.
+  - Its transport helper is `src/api/auth.ts`: a module-level `setToken` and `authInit()`, which every call passes as its `RequestInit` to add the `Authorization: Bearer <token>` header. The base URL is `/api` (Orval `baseUrl`); Vite proxies `/api` to the Worker port read from `apps/api/wrangler.jsonc` `dev.port`, so the API needs no CORS. This is the only hand-written transport code in web; it contains no entity types.
   - `pnpm contracts` runs emit-openapi, then orval, then `git diff --exit-code -- apps/api/openapi.json apps/web/src/generated`, then `test -z "$(git status --porcelain apps/web/src/generated apps/api/openapi.json)"`.
   - Run `pnpm contracts` twice and commit the generated files between runs. Expected: the second run exits 0.
 
@@ -713,13 +713,13 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
 - Create: `apps/web/src/Settings.tsx`, `apps/web/src/Orders.tsx`, `apps/web/src/Assistant.tsx`
 
 **Interfaces:**
-- Consumes: only `apps/web/src/generated/*` (Orval functions and types) and `src/api/fetcher.ts` (`setToken(token: string)`).
+- Consumes: only `apps/web/src/generated/*` (Orval functions and types) and `src/api/auth.ts` (`setToken(token: string | null)`, `authInit()`).
 
 - [ ] **Step 1: Build the panel**
 
-  - **Token picker:** `demo-harbor` / `demo-sakura`, which calls `setToken`.
+  - **Token picker:** Harbor / Sakura labels (tokens live in one `tokens.ts` constant and never reach the DOM), which call `setToken`. Requests go to `/api/...`, proxied by Vite (dev and preview) to the Worker.
   - **Settings:** a form over all 10 settings + hours. Save sends `PATCH /settings` with the loaded `version`. It shows the error envelope's `code` and `message`. On `STALE_VERSION` it shows "Changed elsewhere, reload" and a reload button.
-  - **Orders:** a list with status filter. The detail view shows lines and events, with buttons from the order's allowed actions (sent with `expectedVersion`).
+  - **Orders:** a list with status filter. The detail view shows lines and events, with buttons from `detail.allowedActions` (the API derives it from `domain/lifecycle`; the web keeps no transition table), sent with `expectedVersion`.
   - **Assistant:**
     - a message list rendered as plain text;
     - a collapsible steps list showing each step's tool, `ok` and output JSON in `<pre>`;

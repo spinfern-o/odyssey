@@ -9,7 +9,8 @@ export default defineConfig({
       client: 'fetch',
       // Delete stale files so removed schemas show up in the contracts drift check.
       clean: true,
-      baseUrl: { runtime: "(import.meta.env.VITE_API_URL ?? 'http://localhost:8787')" },
+      // Same-origin: Vite proxies /api to the Worker (see vite.config.ts), so the API needs no CORS.
+      baseUrl: '/api',
     },
   },
 });

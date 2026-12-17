@@ -4,6 +4,7 @@
  * Ody ordering API
  * OpenAPI spec version: 0.1.0
  */
+import type { OrderDetailAllowedActionsItem } from './orderDetailAllowedActionsItem';
 import type { OrderDetailEventsItem } from './orderDetailEventsItem';
 import type { OrderDetailLinesItem } from './orderDetailLinesItem';
 import type { OrderDetailMode } from './orderDetailMode';
@@ -37,5 +38,6 @@ export interface OrderDetail {
   fulfillmentAt: string;
   createdAt: string;
   lines: OrderDetailLinesItem[];
+  allowedActions: OrderDetailAllowedActionsItem[];
   events: OrderDetailEventsItem[];
 }

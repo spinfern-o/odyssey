@@ -1,7 +1,8 @@
 import { and, count, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../src/app';
-import { orderEvents, orders, restaurantSettings } from '../src/db/schema';
+import { orderEvents, orders, orderStatus, restaurantSettings } from '../src/db/schema';
+import { orderDetailSchema } from '../src/domain/schemas';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { allowedActions, nextStatus } from '../src/domain/lifecycle';
@@ -104,4 +105,19 @@ test('stale order version returns current order', async () => {
     details: { currentVersion: 2, current: { id, status: 'accepted', version: 2 } },
   });
   expect(await orderRow(id)).toEqual({ status: 'accepted', version: 2 });
+});
+
+test('GET /orders/{id} returns exactly the lifecycle allowed actions, each accepted by the action route', async () => {
+  for (const status of orderStatus.enumValues) {
+    await resetDb(db);
+    const id = h.orders[status];
+    const detail = orderDetailSchema.parse((await call(app, h.token, 'GET', `/orders/${id}`)).body);
+    expect(detail.allowedActions).toEqual(allowedActions(status));
+    if (status === 'completed' || status === 'cancelled' || status === 'rejected') expect(detail.allowedActions).toEqual([]);
+    for (const action of detail.allowedActions) {
+      await resetDb(db);
+      const res = await act(id, { action, expectedVersion: detail.version });
+      expect(res.status, `${status}/${action}`).toBe(200);
+    }
+  }
 });

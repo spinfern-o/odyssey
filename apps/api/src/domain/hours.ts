@@ -1,5 +1,6 @@
 import type { DayWindow } from './schemas';
 
+// Mirrored in apps/web/src/format.ts (weekday names, HH:MM, euro formatting); keep in step.
 /** Index = weekday as stored (0 = Sunday), in Intl's en-US short form. */
 export const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const WEEKDAYS: ReadonlyMap<string, number> = new Map(WEEKDAY_NAMES.map((name, day) => [name, day]));

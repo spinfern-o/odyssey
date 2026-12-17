@@ -35,7 +35,8 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    files: ['apps/api/src/http/json.ts'],
+    // Build-time config reading repo-owned JSON; results are narrowed field by field, never cast.
+    files: ['apps/api/src/http/json.ts', 'apps/web/vite.config.ts'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
