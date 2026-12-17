@@ -40,3 +40,29 @@ test('agent zone is an allow-list', { timeout: 120_000 }, async () => {
   const actual = CASES.map(([s], i) => [s, restrictedLines.has(i + 1)]);
   expect(actual).toEqual(CASES);
 });
+
+// true = the db zone must reject the import: db/ sits below domain/, http/ and agent/.
+const DB_CASES: [string, boolean][] = [
+  ['../domain/quotes', true],
+  ['../domain', true],
+  ['../../src/domain/schemas', true],
+  ['../http/errors', true],
+  ['../agent/tools', true],
+  ['../lib/ttl', false],
+  ['./schema', false],
+  ['drizzle-orm', false],
+];
+
+test('db zone cannot import domain, http or agent', { timeout: 120_000 }, async () => {
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
+    overrideConfig: { languageOptions: { parserOptions: { projectService: false, project: null } } },
+  });
+  const source = DB_CASES.map(([s]) => `import '${s}';\n`).join('');
+  const [result] = await eslint.lintText(source, { filePath: join(repoRoot, 'apps/api/src/db/__boundary_probe.ts') });
+  expect(result?.messages.filter((m) => m.fatal === true)).toEqual([]);
+  expect(result?.messages.every((m) => m.ruleId === 'no-restricted-imports')).toBe(true);
+  const restrictedLines = new Set((result?.messages ?? []).map((m) => m.line));
+  expect(DB_CASES.map(([s], i) => [s, restrictedLines.has(i + 1)])).toEqual(DB_CASES);
+});

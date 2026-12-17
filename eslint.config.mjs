@@ -64,6 +64,23 @@ export default tseslint.config(
     },
   },
   {
+    files: ['apps/api/src/db/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['**/web/**', '**/apps/web/**'], message: 'api must never import from web.' },
+            {
+              group: ['**/domain', '**/domain/**', '**/http', '**/http/**', '**/agent', '**/agent/**'],
+              message: 'db sits below domain, http and agent; shared constants go in lib/.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/api/src/agent/**/*.ts'],
     rules: {
       'no-restricted-imports': [
