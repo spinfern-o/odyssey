@@ -9,7 +9,8 @@
     "dev": "wrangler dev",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx scripts/setup.ts",
-    "db:reset": "tsx scripts/db-reset.ts"
+    "db:reset": "tsx scripts/db-reset.ts",
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.122",

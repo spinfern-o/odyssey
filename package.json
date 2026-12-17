@@ -14,7 +14,8 @@
     "check": "pnpm typecheck && pnpm lint && pnpm contracts && pnpm test",
     "smoke": "bash apps/api/scripts/smoke-worker.sh",
     "db:setup": "pnpm db:up && pnpm --filter api run db:setup",
-    "db:reset": "pnpm db:up && pnpm --filter api run db:reset"
+    "db:reset": "pnpm db:up && pnpm --filter api run db:reset",
+    "eval": "pnpm db:up && pnpm --filter api run eval"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
