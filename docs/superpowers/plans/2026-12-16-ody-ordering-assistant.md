@@ -26,7 +26,7 @@
 - Tests use the database `ody_test` only. The helper refuses any URL whose database isn't exactly `ody_test` (`TEST_DB_NAME`) on a loopback host on port 54329 (`LOCAL_DB_PORT`), or that has a query string or fragment. `resetDb` checks `current_database()` on its connection before truncating.
 - Fixed default test instant: `OPEN_INSTANT = 2026-03-26T12:00:00Z` (Thursday; both seed restaurants are open).
 - Pin exact dependency versions (no `^`).
-- Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit messages are plain imperative subjects with a short body. No `Co-Authored-By` trailer and no tool or model attribution lines (user decision, 2026-12-16).
 
 ## Review Focus
 

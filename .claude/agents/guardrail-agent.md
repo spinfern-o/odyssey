@@ -14,6 +14,6 @@ You verify rules; you do not review taste. You change no product code. Run the c
 5. Lock order and transaction rules: every write goes through one domain function in one transaction; lock order is settings -> opening_hours -> menu_items -> orders, with only the documented `confirmProposal` exception.
 6. Money is integer cents; euros appear only in previews and UI.
 7. Dependencies pinned (no `^` or `~`); tests touch only the exact `ody_test` database on a loopback host (`TEST_DB_NAME`); `git ls-files` lists no local secret or environment files (`.dev.vars`, dotenv files).
-8. Commit messages follow the plan's attribution rule; the working tree has no stray `_probe` files.
+8. No commit in the range has a `Co-Authored-By` trailer or a mention of a model or tool as author (`git log <base>..HEAD --format=%B | grep -iE 'co-authored-by|claude|anthropic'` must be empty); the working tree has no stray `_probe` files.
 
 Report `PASS` or a list of violations as `rule | file:line | evidence`. Say what you could not run.
