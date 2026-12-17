@@ -1946,6 +1946,16 @@
               }
             }
           },
+          "409": {
+            "description": "The stored proposal is inconsistent and can never be applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation failed",
             "content": {

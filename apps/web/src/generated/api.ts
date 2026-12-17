@@ -776,6 +776,11 @@ export type getProposalsIdResponse404 = {
   status: 404
 }
 
+export type getProposalsIdResponse409 = {
+  data: ErrorEnvelope
+  status: 409
+}
+
 export type getProposalsIdResponse422 = {
   data: ErrorEnvelope
   status: 422
@@ -784,7 +789,7 @@ export type getProposalsIdResponse422 = {
 export type getProposalsIdResponseSuccess = (getProposalsIdResponse200) & {
   headers: Headers;
 };
-export type getProposalsIdResponseError = (getProposalsIdResponse401 | getProposalsIdResponse404 | getProposalsIdResponse422) & {
+export type getProposalsIdResponseError = (getProposalsIdResponse401 | getProposalsIdResponse404 | getProposalsIdResponse409 | getProposalsIdResponse422) & {
   headers: Headers;
 };
 

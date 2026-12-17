@@ -6,7 +6,7 @@ import { DomainError } from './errors';
 import { allowedActions, nextStatus } from './lifecycle';
 import { getOrder } from './orders.read';
 import { proposalPayloadSchema, proposeOrderActionSchema, settingsFieldSchema, settingsPatchSchema } from './schemas';
-import type { ProposalPayload, ProposalPreview, ProposalView, ProposeOrderAction, SettingsField, SettingsPatch, SettingsWritable } from './schemas';
+import type { DayWindow, ProposalPayload, ProposalPreview, ProposalView, ProposeOrderAction, SettingsField, SettingsPatch, SettingsWritable } from './schemas';
 import { diffSettingsPatch, mergeSettings } from './settings.merge';
 import { getSettings } from './settings.read';
 import type { TenantContext } from './tenant';
@@ -34,6 +34,24 @@ const euros = (cents: number) => `€${String(Math.trunc(cents / 100))}.${String
 
 type SettingValue = SettingsWritable[SettingsField];
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const hhmm = (min: number) => `${String(Math.trunc(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/** Per weekday, Monday first: only the days whose window changes, closed spelled out, 1440 as 24:00. */
+function hoursDisplay(before: readonly DayWindow[], after: readonly DayWindow[]): string {
+  if (after.length === 0) return `${LABELS.hours}: closed every day`;
+  const show = (ws: readonly DayWindow[], day: number) => {
+    const w = ws.find((x) => x.weekday === day);
+    return w ? `${hhmm(w.opensMin)}–${hhmm(w.closesMin)}` : 'closed';
+  };
+  const changed = [1, 2, 3, 4, 5, 6, 0].flatMap((day) => {
+    const was = show(before, day);
+    const next = show(after, day);
+    return was === next ? [] : [`${DAY_NAMES[day] ?? ''} ${was} → ${next}`];
+  });
+  return `${LABELS.hours}: ${changed.join('; ')}`;
+}
+
 function display(field: SettingsField, before: SettingValue, after: SettingValue): string {
   const show = (v: SettingValue): string => {
     if (typeof v === 'boolean') return v ? 'on' : 'off';
@@ -41,7 +59,7 @@ function display(field: SettingsField, before: SettingValue, after: SettingValue
     if (typeof v === 'string') return v;
     return `${String(v.length)} days`;
   };
-  if (Array.isArray(after)) return `${LABELS[field]}: updated (${String(after.length)} days)`;
+  if (Array.isArray(before) && Array.isArray(after)) return hoursDisplay(before, after);
   return `${LABELS[field]}: ${show(before)} → ${show(after)}`;
 }
 
@@ -58,11 +76,34 @@ function preview(payload: ProposalPayload): ProposalPreview {
   return { kind: payload.kind, changes };
 }
 
-const viewColumns = { id: proposals.id, status: proposals.status, expiresAt: proposals.expiresAt, payload: proposals.payload };
+const viewColumns = {
+  id: proposals.id,
+  kind: proposals.kind,
+  targetOrderId: proposals.targetOrderId,
+  status: proposals.status,
+  expiresAt: proposals.expiresAt,
+  payload: proposals.payload,
+};
 
-function toView(row: { id: string; status: ProposalView['status']; expiresAt: Date; payload: unknown }): ProposalView {
-  const payload = proposalPayloadSchema.parse(row.payload);
-  return { id: row.id, kind: payload.kind, status: row.status, expiresAt: row.expiresAt.toISOString(), preview: preview(payload) };
+/**
+ * The one decoder for stored proposals, used by reads and by confirm: the payload must parse and agree
+ * with the row's kind and target. null means the row cannot be trusted to drive a preview or a write.
+ */
+export function decodeStoredProposal(row: { kind: ProposalPayload['kind']; targetOrderId: string | null; payload: unknown }): ProposalPayload | null {
+  const parsed = proposalPayloadSchema.safeParse(row.payload);
+  if (!parsed.success || parsed.data.kind !== row.kind) return null;
+  const target = parsed.data.kind === 'order_action' ? parsed.data.orderId : null;
+  return target === row.targetOrderId ? parsed.data : null;
+}
+
+type ViewRow = { id: string; kind: ProposalPayload['kind']; targetOrderId: string | null; status: ProposalView['status']; expiresAt: Date; payload: unknown };
+
+function toView(row: ViewRow, now: Date): ProposalView {
+  const payload = decodeStoredProposal(row);
+  if (!payload) throw new DomainError('PROPOSAL_CONFLICT', 'This proposal is inconsistent and cannot be applied; ask again');
+  // Derived, not written: confirm persists 'expired' when it is attempted.
+  const status = row.status === 'pending' && now >= row.expiresAt ? 'expired' : row.status;
+  return { id: row.id, kind: payload.kind, status, expiresAt: row.expiresAt.toISOString(), preview: preview(payload) };
 }
 
 async function insertProposal(
@@ -85,7 +126,7 @@ async function insertProposal(
     })
     .returning(viewColumns);
   if (!row) throw new DomainError('INTERNAL', 'Proposal insert returned no row');
-  return toView(row);
+  return toView(row, now);
 }
 
 /** Stores only the fields that differ from current settings, against the current version. */
@@ -133,11 +174,11 @@ export async function proposeOrderAction(
 }
 
 /** Tenant-scoped: another restaurant's proposal is NOT_FOUND, same as a missing one. */
-export async function getProposal(db: Executor, ctx: TenantContext, id: string): Promise<ProposalView> {
+export async function getProposal(db: Executor, ctx: TenantContext, clock: Clock, id: string): Promise<ProposalView> {
   const [row] = await db
     .select(viewColumns)
     .from(proposals)
     .where(and(eq(proposals.restaurantId, ctx.restaurantId), eq(proposals.id, id)));
   if (!row) throw new DomainError('NOT_FOUND', 'Proposal not found');
-  return toView(row);
+  return toView(row, clock());
 }

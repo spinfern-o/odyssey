@@ -15,6 +15,7 @@ import {
   restaurants,
   restaurantSettings,
 } from '../db/schema';
+import { nextStatus } from './lifecycle';
 
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
@@ -192,6 +193,13 @@ const orderActionProposal = z
   })
   .strict();
 
+const definedKeys = (o: object) =>
+  Object.entries(o)
+    .filter(([, v]) => v !== undefined)
+    .map(([k]) => k)
+    .sort()
+    .join(',');
+
 /** What a proposal stores: the exact normalized change plus what the preview needs, so it never reads live data. */
 export const proposalPayloadSchema = z.discriminatedUnion('kind', [
   z
@@ -201,8 +209,12 @@ export const proposalPayloadSchema = z.discriminatedUnion('kind', [
       // The current value of each changed field at propose time.
       before: settingsWritableSchema.partial().strict(),
     })
-    .strict(),
-  orderActionProposal,
+    .strict()
+    .refine((p) => definedKeys(p.patch) === definedKeys(p.before), { error: 'before must hold exactly the patched fields', path: ['before'] }),
+  orderActionProposal.refine((p) => nextStatus(p.fromStatus, p.action) === p.toStatus, {
+    error: 'toStatus must follow from fromStatus and action',
+    path: ['toStatus'],
+  }),
 ]);
 
 /** What the assistant may propose for an order. The version is read server-side, never supplied. */

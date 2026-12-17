@@ -7,6 +7,7 @@ import { errorEnvelopeSchema } from '../src/domain/errors';
 import { getOrder } from '../src/domain/orders.read';
 import { proposeOrderAction, proposeSettingsChange } from '../src/domain/propose';
 import { proposalPayloadSchema, proposalViewSchema } from '../src/domain/schemas';
+import type { ProposalView } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 
@@ -202,4 +203,102 @@ test('invalid transition rejected at propose time', async () => {
     code: 'NOT_FOUND',
   });
   expect(await proposalCount()).toBe(0);
+});
+
+const displaysOf = (view: ProposalView) => (view.preview.kind === 'settings_patch' ? view.preview.changes.map((c) => c.display) : []);
+const minutesLater = (m: number) => new Date(Date.parse(OPEN_INSTANT) + m * 60_000);
+async function rawProposal(kind: 'settings_patch' | 'order_action', payload: unknown, targetOrderId: string | null = null): Promise<string> {
+  const [row] = await db
+    .insert(proposals)
+    .values({ restaurantId: h.restaurantId, kind, targetOrderId, payload, observedVersion: 1, createdAt: minutesLater(0), expiresAt: minutesLater(10) })
+    .returning({ id: proposals.id });
+  if (!row) throw new Error('insert failed');
+  return row.id;
+}
+
+test('euro formatting is exact', async () => {
+  const view = await proposeSettingsChange(db, ctx, clock.now, { deliveryFeeCents: 0, deliveryMinCents: 5, pickupMinCents: 100_000 });
+  expect(displaysOf(view)).toEqual([
+    'Pickup minimum: €0.00 → €1000.00',
+    'Delivery minimum: €15.00 → €0.05',
+    'Delivery fee: €2.50 → €0.00',
+  ]);
+});
+
+test('closing every day is stated explicitly', async () => {
+  const view = await proposeSettingsChange(db, ctx, clock.now, { hours: [] });
+  expect(displaysOf(view)).toHaveLength(1);
+  expect(displaysOf(view)[0]).toMatch(/closed every day/i);
+});
+
+test('hours preview lists only the changed days', async () => {
+  const { hours } = await settings();
+  const view = await proposeSettingsChange(db, ctx, clock.now, {
+    hours: hours.map((w) => (w.weekday === 5 ? { ...w, opensMin: 18 * 60 } : w)),
+  });
+  const [line] = displaysOf(view);
+  expect(line).toBe('Opening hours: Fri 17:00–02:00 → 18:00–02:00');
+  expect(line).not.toMatch(/Mon|Tue|Wed|Thu|Sat|Sun/);
+});
+
+test('hours preview shows closed days and 24:00', async () => {
+  const { hours } = await settings();
+  const view = await proposeSettingsChange(db, ctx, clock.now, {
+    hours: hours.filter((w) => w.weekday !== 1).map((w) => (w.weekday === 2 ? { ...w, closesMin: 1440 } : w)),
+  });
+  expect(displaysOf(view)).toEqual(['Opening hours: Mon 11:00–22:00 → closed; Tue 11:00–22:00 → 11:00–24:00']);
+});
+
+test('inconsistent payloads are rejected and never applied', async () => {
+  expect(proposalPayloadSchema.safeParse({ kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: {} }).success).toBe(false);
+  expect(
+    proposalPayloadSchema.safeParse({ kind: 'order_action', orderId: h.orders.pending, action: 'cancel', fromStatus: 'pending', toStatus: 'completed' }).success,
+  ).toBe(false);
+
+  const missingBefore = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: {} });
+  const res = await confirm(missingBefore);
+  expect(res.status).toBe(409);
+  expect(err(res.body).code).toBe('PROPOSAL_CONFLICT');
+  expect((await proposalRow(missingBefore))?.status).toBe('conflicted');
+
+  // A well-formed settings payload on a row of the other kind.
+  const wrongKind = await rawProposal(
+    'order_action',
+    { kind: 'settings_patch', patch: { deliveryFeeCents: 1 }, before: { deliveryFeeCents: 250 } },
+    h.orders.pending,
+  );
+  expect((await confirm(wrongKind)).status).toBe(409);
+  // An order action whose row targets a different order.
+  const wrongTarget = await rawProposal(
+    'order_action',
+    { kind: 'order_action', orderId: h.orders.pending, action: 'cancel', fromStatus: 'pending', toStatus: 'cancelled' },
+    h.orders.accepted,
+  );
+  expect((await confirm(wrongTarget)).status).toBe(409);
+
+  expect(await settings()).toMatchObject({ deliveryFeeCents: 250, version: 1 });
+  expect(await getOrder(db, ctx, h.orders.pending)).toMatchObject({ status: 'pending', version: 1 });
+});
+
+test('corrupt payload conflicts instead of failing', async () => {
+  const id = await rawProposal('settings_patch', { kind: 'settings_patch', patch: { deliveryFeeCents: 100_001 }, before: { deliveryFeeCents: 250 } });
+  const read = await call(app, h.token, 'GET', `/proposals/${id}`);
+  expect(read.status).toBe(409);
+  expect(err(read.body).code).toBe('PROPOSAL_CONFLICT');
+  const res = await confirm(id);
+  expect(res.status).toBe(409);
+  expect(err(res.body).code).toBe('PROPOSAL_CONFLICT');
+  const row = await proposalRow(id);
+  expect(row?.status).toBe('conflicted');
+  expect(row?.resolvedAt?.toISOString()).toBe(new Date(OPEN_INSTANT).toISOString());
+  expect((await settings()).deliveryFeeCents).toBe(250);
+});
+
+test('read reports expired past expiresAt without writing', async () => {
+  const view = await proposeFee();
+  clock.set(minutesLater(11).toISOString());
+  const res = await call(app, h.token, 'GET', `/proposals/${view.id}`);
+  expect(res.status).toBe(200);
+  expect(proposalViewSchema.parse(res.body).status).toBe('expired');
+  expect((await proposalRow(view.id))?.status).toBe('pending');
 });

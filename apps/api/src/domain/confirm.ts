@@ -6,7 +6,8 @@ import type { Clock } from './clock';
 import { DomainError } from './errors';
 import type { DomainErrorCode } from './errors';
 import { actOnOrder } from './orders.write';
-import { proposalPayloadSchema, proposalReceiptSchema } from './schemas';
+import { decodeStoredProposal } from './propose';
+import { proposalReceiptSchema } from './schemas';
 import type { ProposalReceipt } from './schemas';
 import { patchSettings } from './settings.write';
 import type { TenantContext } from './tenant';
@@ -29,7 +30,15 @@ export function confirmProposal(db: Db, ctx: TenantContext, clock: Clock, propos
     const scoped = and(eq(proposals.restaurantId, ctx.restaurantId), eq(proposals.id, proposalId));
     // Lock-order exception: lock the proposal row first, then the write; no other path locks proposals.
     const [row] = await tx
-      .select({ status: proposals.status, payload: proposals.payload, observedVersion: proposals.observedVersion, outcome: proposals.outcome, expiresAt: proposals.expiresAt })
+      .select({
+        kind: proposals.kind,
+        targetOrderId: proposals.targetOrderId,
+        status: proposals.status,
+        payload: proposals.payload,
+        observedVersion: proposals.observedVersion,
+        outcome: proposals.outcome,
+        expiresAt: proposals.expiresAt,
+      })
       .from(proposals)
       .where(scoped)
       .for('update');
@@ -45,7 +54,12 @@ export function confirmProposal(db: Db, ctx: TenantContext, clock: Clock, propos
       return { status: 'expired' };
     }
 
-    const payload = proposalPayloadSchema.parse(row.payload);
+    const payload = decodeStoredProposal(row);
+    // Untrustworthy stored data never drives a write; record why it can no longer be applied.
+    if (!payload) {
+      await resolve({ status: 'conflicted' });
+      return { status: 'conflicted' };
+    }
     const expectedVersion = row.observedVersion;
     let receipt: ProposalReceipt;
     try {

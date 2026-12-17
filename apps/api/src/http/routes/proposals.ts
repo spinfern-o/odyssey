@@ -31,9 +31,13 @@ export function registerProposals(app: OpenAPIHono<AppEnv>, deps: AppDeps): void
       security,
       middleware: [tenant] as const,
       request: { params: idParam },
-      responses: { 200: json('Proposal with its preview', proposalViewSchema.openapi('ProposalView')), ...common },
+      responses: {
+        200: json('Proposal with its preview', proposalViewSchema.openapi('ProposalView')),
+        ...common,
+        409: json('The stored proposal is inconsistent and can never be applied', errorEnvelope),
+      },
     }),
-    async (c) => c.json(await getProposal(deps.db, c.var.tenant, c.req.valid('param').id), 200),
+    async (c) => c.json(await getProposal(deps.db, c.var.tenant, deps.clock, c.req.valid('param').id), 200),
   );
 
   app.openapi(
