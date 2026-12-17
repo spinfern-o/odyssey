@@ -697,7 +697,7 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
   - say to report tool failures as they happened;
   - say money is in cents in tool inputs.
 
-  `worker.ts` builds the model with `createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(env.ODY_MODEL ?? 'claude-sonnet-5-5')`.
+  `worker.ts` builds the model with `createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(resolveModelId(env.ODY_MODEL))`, which falls back to `DEFAULT_MODEL_ID` (in `agent/limits.ts`) when `ODY_MODEL` is unset or blank.
 
 - [ ] **Step 5: Run the tests and watch them pass.**
   Run: `pnpm --filter api test && pnpm lint && pnpm contracts`. Expected: all pass. Lint proves `agent/` imports no write module.

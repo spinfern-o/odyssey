@@ -1,3 +1,4 @@
 DATABASE_URL=postgres://ody:ody@localhost:54329/ody
 ANTHROPIC_API_KEY=
-ODY_MODEL=claude-sonnet-5-5
+# Optional. Blank or unset uses DEFAULT_MODEL_ID from apps/api/src/agent/limits.ts.
+ODY_MODEL=
