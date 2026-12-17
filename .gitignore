@@ -5,3 +5,4 @@ dist
 .dev.vars
 traces/raw/
 *.tsbuildinfo
+.DS_Store
