@@ -141,6 +141,9 @@ export const quoteInputSchema = createInsertSchema(quotes)
   })
   .strict();
 
+/** What the assistant may diagnose: a mode and, optionally, a cart in the quote's own item shape. */
+export const diagnoseInputSchema = quoteInputSchema.pick({ mode: true, items: true }).partial({ items: true }).strict();
+
 const isoInstant = () => z.iso.datetime();
 export const quoteViewSchema = createSelectSchema(quotes, { fulfillmentAt: isoInstant, expiresAt: isoInstant })
   .pick({ id: true, mode: true, subtotalCents: true, feeCents: true, totalCents: true, fulfillmentAt: true, expiresAt: true })
@@ -220,6 +223,9 @@ export const proposalPayloadSchema = z.discriminatedUnion('kind', [
 /** What the assistant may propose for an order. The version is read server-side, never supplied. */
 export const proposeOrderActionSchema = z.object({ orderId: orderRow.shape.id, action: orderActionSchema }).strict();
 
+/** What the assistant may inspect: one order by id. */
+export const inspectOrderInputSchema = proposeOrderActionSchema.pick({ orderId: true }).strict();
+
 const settingValueSchema = z.union([z.boolean(), z.number().int(), z.string(), z.array(dayWindowSchema)]);
 
 export const proposalPreviewSchema = z.discriminatedUnion('kind', [
@@ -285,6 +291,7 @@ export type Customer = z.infer<typeof customerSchema>;
 export type CreateCustomer = z.infer<typeof createCustomerSchema>;
 export type CartItem = z.infer<typeof cartItemSchema>;
 export type QuoteInput = z.infer<typeof quoteInputSchema>;
+export type DiagnoseInput = z.infer<typeof diagnoseInputSchema>;
 export type QuoteView = z.infer<typeof quoteViewSchema>;
 export type SubmitOrder = z.infer<typeof submitOrderSchema>;
 export type OrderFilter = z.infer<typeof orderFilterSchema>;

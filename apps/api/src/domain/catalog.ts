@@ -1,5 +1,5 @@
-import { asc, eq } from 'drizzle-orm';
-import type { Db } from '../db/client';
+import { and, asc, eq } from 'drizzle-orm';
+import type { Db, Executor } from '../db/client';
 import { customers, menuItems, restaurants } from '../db/schema';
 import { DomainError } from './errors';
 import type { CreateCustomer, Customer, MenuItem, Restaurant } from './schemas';
@@ -25,7 +25,7 @@ export async function getRestaurant(db: Db, ctx: TenantContext): Promise<Restaur
   return row;
 }
 
-export async function listMenu(db: Db, ctx: TenantContext): Promise<MenuItem[]> {
+export async function listMenu(db: Executor, ctx: TenantContext): Promise<MenuItem[]> {
   return db
     .select(menuItemColumns)
     .from(menuItems)
@@ -39,6 +39,16 @@ export async function listCustomers(db: Db, ctx: TenantContext): Promise<Custome
     .from(customers)
     .where(eq(customers.restaurantId, ctx.restaurantId))
     .orderBy(asc(customers.name), asc(customers.id));
+}
+
+/** Tenant-scoped: another restaurant's customer is NOT_FOUND, same as a missing one. Never selects phone. */
+export async function getCustomer(db: Executor, ctx: TenantContext, customerId: string): Promise<Customer> {
+  const [row] = await db
+    .select(customerColumns)
+    .from(customers)
+    .where(and(eq(customers.restaurantId, ctx.restaurantId), eq(customers.id, customerId)));
+  if (!row) throw new DomainError('NOT_FOUND', 'Customer not found');
+  return row;
 }
 
 export async function createCustomer(db: Db, ctx: TenantContext, input: CreateCustomer): Promise<Customer> {
