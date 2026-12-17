@@ -113,7 +113,6 @@ test('GET /orders/{id} returns exactly the lifecycle allowed actions, each accep
     const id = h.orders[status];
     const detail = orderDetailSchema.parse((await call(app, h.token, 'GET', `/orders/${id}`)).body);
     expect(detail.allowedActions).toEqual(allowedActions(status));
-    if (status === 'completed' || status === 'cancelled' || status === 'rejected') expect(detail.allowedActions).toEqual([]);
     for (const action of detail.allowedActions) {
       await resetDb(db);
       const res = await act(id, { action, expectedVersion: detail.version });

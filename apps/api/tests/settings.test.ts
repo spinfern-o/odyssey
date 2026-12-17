@@ -6,8 +6,9 @@ import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { getOrder } from '../src/domain/orders.read';
 import { actOnOrder } from '../src/domain/orders.write';
-import { MAX_CENTS, settingsSchema } from '../src/domain/schemas';
+import { MAX_CENTS, quoteViewSchema, settingsSchema } from '../src/domain/schemas';
 import { getSettings } from '../src/domain/settings.read';
+import { proposeSettingsChange } from '../src/domain/propose';
 import { patchSettings } from '../src/domain/settings.write';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 import { noModels } from './scripted-model';
@@ -126,8 +127,30 @@ test('writes compose inside a caller transaction and roll back with it', async (
 test('delivery fee is capped so totals cannot overflow int32', async () => {
   const p = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { deliveryFeeCents: 2 ** 31 - 1 } });
   expect(p.status).toBe(422);
-  const q = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'delivery', items: [{ menuItemId: h.items.margherita, quantity: 1 }] });
-  expect(q.status).not.toBe(500);
+  const fee = (await current()).deliveryFeeCents;
+  const q = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'delivery', items: [{ menuItemId: h.items.margherita, quantity: 2 }] });
+  expect(q.status).toBe(201);
+  const view = quoteViewSchema.parse(q.body);
+  expect(view.feeCents).toBe(fee);
+  expect(view.totalCents).toBe(view.subtotalCents + fee);
+});
+
+test('a settings patch never touches another restaurant', async () => {
+  const other = { restaurantId: SEED.sakura.restaurantId };
+  const before = await getSettings(db, other);
+  const res = await patch({ expectedVersion: 1, patch: { deliveryFeeCents: 350 } });
+  expect(res.status).toBe(200);
+  expect((await current()).deliveryFeeCents).toBe(350);
+  expect(await getSettings(db, other)).toEqual(before);
+});
+
+test('a confirmed settings proposal never touches another restaurant', async () => {
+  const other = { restaurantId: SEED.sakura.restaurantId };
+  const before = await getSettings(db, other);
+  const view = await proposeSettingsChange(db, ctx, clock.now, { deliveryFeeCents: 350 });
+  expect((await call(app, h.token, 'POST', `/proposals/${view.id}/confirm`)).status).toBe(200);
+  expect((await current()).deliveryFeeCents).toBe(350);
+  expect(await getSettings(db, other)).toEqual(before);
 });
 
 test('minimum order amounts are capped', async () => {

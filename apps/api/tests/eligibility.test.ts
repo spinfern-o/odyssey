@@ -63,9 +63,7 @@ test('collects every applicable reason', () => {
     now,
     cart: [line('calzone', 1, { priceCents: 900, available: false }), line('pizza', 1, { priceCents: 300, available: true })],
   });
-  expect(reasons.map((r) => r.code)).toEqual(
-    expect.arrayContaining(['ORDERING_DISABLED', 'MODE_DISABLED', 'ITEM_UNAVAILABLE', 'BELOW_MINIMUM']),
-  );
+  expect(reasons.map((r) => r.code).sort()).toEqual(['BELOW_MINIMUM', 'ITEM_UNAVAILABLE', 'MODE_DISABLED', 'ORDERING_DISABLED']);
 });
 
 test('quantity must be an integer from 1 to MAX_QUANTITY', () => {
@@ -118,4 +116,12 @@ test('cart with only an unavailable line gets no BELOW_MINIMUM', () => {
     cart: [line('calzone', 1, { priceCents: 900, available: false })],
   });
   expect(reasons).toEqual([{ code: 'ITEM_UNAVAILABLE', menuItemId: 'calzone' }]);
+});
+
+test('an overnight window does not open the early hours of its own day', () => {
+  // Friday's window is 17:00-02:00; Thursday's ends at 22:00. Friday 01:00 local is therefore closed.
+  const fridayOneAm = new Date('2026-03-27T00:00:00Z'); // Amsterdam is on CET until 29 March
+  expect(isOpenAt(h, AMS, fridayOneAm)).toBe(false);
+  // Saturday 01:00 is still Friday's window carried past midnight.
+  expect(isOpenAt(h, AMS, new Date('2026-03-28T00:00:00Z'))).toBe(true);
 });

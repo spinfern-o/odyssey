@@ -163,6 +163,15 @@ test('stale proposal conflicts and is recorded', async () => {
   expect((await confirm(view.id)).status).toBe(409);
 });
 
+test('a proposal confirmed exactly at PROPOSAL_TTL_MS is already expired', async () => {
+  const view = await proposeFee();
+  clock.set(at(PROPOSAL_TTL_MS).toISOString());
+  const res = await confirm(view.id);
+  expect(res.status).toBe(410);
+  expect(err(res.body).code).toBe('PROPOSAL_EXPIRED');
+  expect((await settings()).version).toBe(1);
+});
+
 test('expired proposal', async () => {
   const view = await proposeFee();
   clock.set(pastExpiry().toISOString());

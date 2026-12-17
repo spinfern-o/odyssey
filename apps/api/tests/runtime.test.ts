@@ -69,7 +69,7 @@ test('openapi document lists /ready', async () => {
   const { db, close } = testDb();
   try {
     const doc = buildOpenApiDocument(createApp({ db, clock: fixedClock(OPEN_INSTANT).now, models: noModels() }));
-    expect(doc.paths?.['/ready']).toBeDefined();
+    expect(doc.paths?.['/ready']?.get).toMatchObject({ responses: { '200': expect.anything() } });
   } finally {
     await close();
   }

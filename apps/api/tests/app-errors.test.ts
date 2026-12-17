@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { afterAll, expect, test } from 'vitest';
-import { createApp } from '../src/app';
+import { createApp, MAX_BODY_BYTES } from '../src/app';
 import { DomainError, errorEnvelopeSchema } from '../src/domain/errors';
 import { call, fixedClock, OPEN_INSTANT, testDb } from './helpers';
 import { noModels } from './scripted-model';
@@ -36,7 +36,7 @@ test('unknown body key gives VALIDATION_FAILED envelope', async () => {
 });
 
 test('body over 64 KB gives 413 PAYLOAD_TOO_LARGE', async () => {
-  const res = await call(app, null, 'POST', '/_strict', { name: 'x'.repeat(70_000) });
+  const res = await call(app, null, 'POST', '/_strict', { name: 'x'.repeat(MAX_BODY_BYTES + 1) });
   expect(res.status).toBe(413);
   expect(errorCode(res.body)).toBe('PAYLOAD_TOO_LARGE');
 });

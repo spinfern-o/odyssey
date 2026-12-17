@@ -5,6 +5,7 @@ import { createApp } from '../src/app';
 import { quoteLines, quotes, restaurantSettings } from '../src/db/schema';
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
+import { getSettings } from '../src/domain/settings.read';
 import { loadCart } from '../src/domain/cart.read';
 import { quoteViewSchema } from '../src/domain/schemas';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
@@ -52,7 +53,7 @@ test('delivery quote persists server totals', async () => {
     { menuItemId: h.items.margherita, name: 'Margherita', quantity: 2, unitPriceCents: 1100, lineTotalCents: 2200 },
   ]);
   expect(new Date(view.expiresAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + QUOTE_TTL_MS);
-  expect(new Date(view.fulfillmentAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + 20 * 60_000);
+  expect(new Date(view.fulfillmentAt).getTime()).toBe(new Date(OPEN_INSTANT).getTime() + (await getSettings(db, { restaurantId: h.restaurantId })).prepMinutes * 60_000);
   const [row] = await db.select().from(quotes).where(eq(quotes.id, view.id));
   expect(row?.totalCents).toBe(2450);
   expect(row?.restaurantId).toBe(h.restaurantId);
@@ -180,11 +181,12 @@ test('below the pickup minimum is 422 with the pickup requirement and nothing pe
 test('changing the timezone closes the restaurant at the fixed instant', async () => {
   const body = { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.margherita, quantity: 1 }] };
   expect((await call(app, h.token, 'POST', '/quotes', body)).status).toBe(201);
-  baseQuotes = await quoteCount(); // the open-hours quote above is persisted; only the closed one must add nothing
-  baseLines = await lineCount();
   const patched = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { timezone: 'America/New_York' } });
   expect(patched.status).toBe(200);
-  await expectIneligible(await call(app, h.token, 'POST', '/quotes', body), 'CLOSED_AT_FULFILLMENT');
+  const closed = await call(app, h.token, 'POST', '/quotes', body);
+  expect(closed.status).toBe(422);
+  expect(JSON.stringify(errorEnvelopeSchema.parse(closed.body).error.details)).toContain('CLOSED_AT_FULFILLMENT');
+  expect(await quoteCount()).toBe((baseQuotes ?? 0) + 1); // only the open-hours quote above exists
 });
 
 test('more than MAX_LINES lines is a 422 and nothing is persisted', async () => {
@@ -198,4 +200,18 @@ test('more than MAX_LINES lines is a 422 and nothing is persisted', async () => 
 test('a quantity above MAX_QUANTITY is rejected as ineligible', async () => {
   const res = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.cola, quantity: MAX_QUANTITY + 1 }] });
   await expectIneligible(res, 'INVALID_QUANTITY');
+});
+
+test('closing at a fixed instant: a restaurant with Friday-night hours is closed in the early hours of Friday', async () => {
+  const early = createApp({ db, clock: fixedClock('2026-03-27T00:00:00Z').now, models: noModels() });
+  const res = await call(early, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.cola, quantity: 1 }] });
+  await expectIneligible(res, 'CLOSED_AT_FULFILLMENT');
+});
+
+test('pickup disabled rejects a pickup quote over HTTP while delivery still quotes', async () => {
+  expect((await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { pickupEnabled: false } })).status).toBe(200);
+  const pickup = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.margherita, quantity: 2 }] });
+  await expectIneligible(pickup, 'MODE_DISABLED');
+  const delivery = await call(app, h.token, 'POST', '/quotes', { customerId: h.customers.anna, mode: 'delivery', items: [{ menuItemId: h.items.margherita, quantity: 2 }] });
+  expect(delivery.status).toBe(201);
 });

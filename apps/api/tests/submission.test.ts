@@ -5,6 +5,7 @@ import { idempotencyKeys, menuItems, orderEvents, orders, restaurantSettings } f
 import { SEED } from '../src/db/seed';
 import { errorEnvelopeSchema } from '../src/domain/errors';
 import { orderDetailSchema, orderSummarySchema, quoteViewSchema } from '../src/domain/schemas';
+import { getSettings } from '../src/domain/settings.read';
 import { call, fixedClock, OPEN_INSTANT, resetDb, testDb } from './helpers';
 import { noModels } from './scripted-model';
 import { QUOTE_TTL_MS } from '../src/lib/ttl';
@@ -185,6 +186,45 @@ test('expired quote', async () => {
   await expectNothingPersisted();
 });
 
+test('a quote submitted exactly at QUOTE_TTL_MS is already expired', async () => {
+  const quoteId = await quote();
+  clock.set(new Date(Date.parse(OPEN_INSTANT) + QUOTE_TTL_MS).toISOString());
+  const res = await submit(h.token, quoteId, 'key-boundary-01');
+  expect(res.status).toBe(410);
+  expect(code(res.body)).toBe('QUOTE_EXPIRED');
+  await expectNothingPersisted();
+});
+
+test('the stored fulfillment time is now plus the preparation time', async () => {
+  const prepMinutes = (await getSettings(db, { restaurantId: h.restaurantId })).prepMinutes;
+  const res = await submit(h.token, await quote(), 'key-fulfil-0001');
+  expect(res.status).toBe(201);
+  const detail = orderDetailSchema.parse((await call(app, h.token, 'GET', `/orders/${orderDetailSchema.parse(res.body).id}`)).body);
+  expect(detail.fulfillmentAt).toBe(new Date(Date.parse(OPEN_INSTANT) + prepMinutes * 60_000).toISOString());
+});
+
+test('toggling auto-accept through settings changes the status of the next order', async () => {
+  const toggle = (expectedVersion: number, autoAccept: boolean) =>
+    call(app, h.token, 'PATCH', '/settings', { expectedVersion, patch: { autoAccept } });
+  expect((await toggle(1, true)).status).toBe(200);
+  const accepted = orderDetailSchema.parse((await submit(h.token, await quote(), 'key-auto-on-001')).body);
+  expect(accepted.status).toBe('accepted');
+  expect((await toggle(2, false)).status).toBe(200);
+  const pending = orderDetailSchema.parse((await submit(h.token, await quote(), 'key-auto-off-01')).body);
+  expect(pending.status).toBe('pending');
+});
+
+test('closing the restaurant after the quote makes submit ineligible and persists nothing', async () => {
+  const quoteId = await quote();
+  expect((await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { hours: [] } })).status).toBe(200);
+  const res = await submit(h.token, quoteId, 'key-hours-0001');
+  expect(res.status).toBe(422);
+  const err = errorEnvelopeSchema.parse(res.body).error;
+  expect(err.code).toBe('INELIGIBLE');
+  expect(err.details).toEqual({ reasons: [{ code: 'CLOSED_AT_FULFILLMENT' }] });
+  await expectNothingPersisted();
+});
+
 test('auto-accept decides initial status', async () => {
   const hr = orderDetailSchema.parse((await submit(h.token, await quote(h), 'key-auto-harbor')).body);
   const sr = orderDetailSchema.parse((await submit(s.token, await quote(s), 'key-auto-sakura')).body);
@@ -295,7 +335,7 @@ test('concurrent different keys on one quote make one order', async () => {
   }
 });
 
-async function deliveryQuote(): Promise<{ id: string; totalCents: number }> {
+async function deliveryQuote(): Promise<{ id: string; subtotalCents: number; totalCents: number }> {
   const res = await call(app, h.token, 'POST', '/quotes', {
     customerId: h.customers.anna,
     mode: 'delivery',
@@ -303,7 +343,7 @@ async function deliveryQuote(): Promise<{ id: string; totalCents: number }> {
   });
   expect(res.status).toBe(201);
   const view = quoteViewSchema.parse(res.body);
-  return { id: view.id, totalCents: view.totalCents };
+  return { id: view.id, subtotalCents: view.subtotalCents, totalCents: view.totalCents };
 }
 
 test('a delivery fee change after the quote requires review and persists nothing', async () => {
@@ -315,7 +355,7 @@ test('a delivery fee change after the quote requires review and persists nothing
   expect(res.status).toBe(409);
   const err = errorEnvelopeSchema.parse(res.body).error;
   expect(err.code).toBe('QUOTE_CHANGED');
-  expect(JSON.stringify(err.details)).toContain('2550');
+  expect(err.details).toEqual({ subtotalCents: q.subtotalCents, feeCents: 350, totalCents: q.subtotalCents + 350 });
   await expectNothingPersisted();
 });
 
@@ -327,6 +367,6 @@ test('raising the delivery minimum above the subtotal after the quote is rejecte
   expect(res.status).toBe(422);
   const err = errorEnvelopeSchema.parse(res.body).error;
   expect(err.code).toBe('INELIGIBLE');
-  expect(JSON.stringify(err.details)).toContain('BELOW_MINIMUM');
+  expect(err.details).toEqual({ reasons: [{ code: 'BELOW_MINIMUM', requiredCents: 3000, subtotalCents: q.subtotalCents }] });
   await expectNothingPersisted();
 });
