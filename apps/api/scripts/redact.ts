@@ -45,7 +45,7 @@ export function redact(value: unknown, secrets: readonly string[]): unknown {
     });
     return out;
   };
-  const keyText = (k: unknown): string => (typeof k === 'string' ? k : String(JSON.stringify(walk(k))));
+  const keyText = (k: unknown): string => (typeof k === 'string' ? k : JSON.stringify(walk(k)));
 
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
