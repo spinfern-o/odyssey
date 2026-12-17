@@ -77,6 +77,12 @@ test('diagnosis reads real blockers', async () => {
   expect(await proposalCount()).toBe(0);
 });
 
+test('diagnosis of a pickup cart below the pickup minimum names the pickup requirement', async () => {
+  const { result } = await turn(sakuraCtx, [{ toolCalls: [tc('diagnoseOrdering', { mode: 'pickup', items: [{ menuItemId: s.items.gyoza, quantity: 1 }] })] }, { text: 'Below the minimum.' }]);
+  const data = z.object({ reasons: z.array(z.looseObject({ code: z.string() })) }).parse(okOutput.parse(result.steps[0]?.output).data);
+  expect(data.reasons).toEqual([{ code: 'BELOW_MINIMUM', requiredCents: 1000, subtotalCents: 650 }]);
+});
+
 test('diagnosis with cart finds minimum and unavailable item', async () => {
   const items = [
     { menuItemId: h.items.calzone, quantity: 1 },

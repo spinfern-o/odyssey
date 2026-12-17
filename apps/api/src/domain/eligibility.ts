@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_QUANTITY } from '../lib/cart-limits';
 import type { FulfillmentMode } from '../db/schema';
 import { isOpenAt } from './hours';
 import { computeTotals } from './pricing';
@@ -52,7 +53,7 @@ export function evaluate(input: {
   for (const { menuItemId, quantity, item } of cart) {
     if (!item) reasons.push({ code: 'ITEM_NOT_FOUND', menuItemId });
     else if (!item.available) reasons.push({ code: 'ITEM_UNAVAILABLE', menuItemId });
-    else if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+    else if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
       reasons.push({ code: 'INVALID_QUANTITY', menuItemId, quantity });
     } else valid.push({ unitPriceCents: item.priceCents, quantity });
   }

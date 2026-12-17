@@ -294,3 +294,39 @@ test('concurrent different keys on one quote make one order', async () => {
     await Promise.all(clients.map((c) => c.close()));
   }
 });
+
+async function deliveryQuote(): Promise<{ id: string; totalCents: number }> {
+  const res = await call(app, h.token, 'POST', '/quotes', {
+    customerId: h.customers.anna,
+    mode: 'delivery',
+    items: [{ menuItemId: h.items.margherita, quantity: 2 }],
+  });
+  expect(res.status).toBe(201);
+  const view = quoteViewSchema.parse(res.body);
+  return { id: view.id, totalCents: view.totalCents };
+}
+
+test('a delivery fee change after the quote requires review and persists nothing', async () => {
+  const q = await deliveryQuote();
+  expect(q.totalCents).toBe(2450);
+  const patched = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { deliveryFeeCents: 350 } });
+  expect(patched.status).toBe(200);
+  const res = await submit(h.token, q.id, 'key-fee-change-1');
+  expect(res.status).toBe(409);
+  const err = errorEnvelopeSchema.parse(res.body).error;
+  expect(err.code).toBe('QUOTE_CHANGED');
+  expect(JSON.stringify(err.details)).toContain('2550');
+  await expectNothingPersisted();
+});
+
+test('raising the delivery minimum above the subtotal after the quote is rejected as ineligible', async () => {
+  const q = await deliveryQuote();
+  const patched = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { deliveryMinCents: 3000 } });
+  expect(patched.status).toBe(200);
+  const res = await submit(h.token, q.id, 'key-min-change-1');
+  expect(res.status).toBe(422);
+  const err = errorEnvelopeSchema.parse(res.body).error;
+  expect(err.code).toBe('INELIGIBLE');
+  expect(JSON.stringify(err.details)).toContain('BELOW_MINIMUM');
+  await expectNothingPersisted();
+});

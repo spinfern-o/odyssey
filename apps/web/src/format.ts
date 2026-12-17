@@ -6,6 +6,9 @@ export function formatMoney(cents: number): string {
   return euro.format(cents / 100);
 }
 
+/** Weekday indices in the API's order (0 = Sunday); the one list the settings form iterates. */
+export const WEEKDAYS: readonly number[] = Array.from({ length: 7 }, (_, i) => i);
+
 const weekdayFmt = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' });
 
 /** Weekday index as stored by the API: 0 = Sunday. 2024-01-07 was a Sunday. */

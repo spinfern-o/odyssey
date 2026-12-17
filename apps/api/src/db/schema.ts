@@ -1,3 +1,4 @@
+import { MAX_QUANTITY } from '../lib/cart-limits';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -176,7 +177,7 @@ export const quoteLines = pgTable(
       columns: [t.restaurantId, t.menuItemId],
       foreignColumns: [menuItems.restaurantId, menuItems.id],
     }),
-    check('quote_line_quantity_range', sql`${t.quantity} between 1 and 99`),
+    check('quote_line_quantity_range', sql`${t.quantity} between 1 and ${sql.raw(String(MAX_QUANTITY))}`),
     check('quote_line_unit_price_nonneg', sql`${t.unitPriceCents} >= 0`),
   ],
 );
@@ -241,7 +242,7 @@ export const orderLines = pgTable(
       columns: [t.restaurantId, t.menuItemId],
       foreignColumns: [menuItems.restaurantId, menuItems.id],
     }),
-    check('order_line_quantity_range', sql`${t.quantity} between 1 and 99`),
+    check('order_line_quantity_range', sql`${t.quantity} between 1 and ${sql.raw(String(MAX_QUANTITY))}`),
     check('order_line_unit_price_nonneg', sql`${t.unitPriceCents} >= 0`),
     check('order_line_total', sql`${t.lineTotalCents} = ${t.unitPriceCents} * ${t.quantity}`),
   ],

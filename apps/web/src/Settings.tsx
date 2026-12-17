@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import { authInit } from './api/auth';
 import { failureOfEnvelope, failureOfThrown, type Failure } from './api/failure';
-import { clockToMinutes, formatMoney, minutesToClock, weekdayName } from './format';
+import { clockToMinutes, formatMoney, minutesToClock, WEEKDAYS, weekdayName } from './format';
 import { ErrorEnvelopeErrorCode, type Settings as SettingsData, type SettingsPatchCommandPatch, type SettingsPatchCommandPatchHoursItem } from './generated/model';
 import { getSettings, patchSettings } from './generated/api';
 import { ErrorBox, Field } from './ui';
@@ -42,8 +42,6 @@ interface Draft {
   timezone: string;
   days: DayDraft[];
 }
-
-const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 
 function toDraft(s: SettingsData): Draft {
   return {

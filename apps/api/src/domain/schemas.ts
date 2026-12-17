@@ -1,5 +1,6 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
+import { MAX_LINES } from '../lib/cart-limits';
 import {
   customers,
   idempotencyKeys,
@@ -19,7 +20,7 @@ import { nextStatus } from './lifecycle';
 
 // Public projections and commands, all derived from db/schema.ts. No parallel shapes.
 
-// Money inputs are capped so 50 lines x 99 x max price + max fee stays inside int32 totals.
+// Money inputs are capped so MAX_LINES lines x MAX_QUANTITY x max price + max fee stays inside int32 totals.
 export const MAX_CENTS = 100_000;
 const cappedCents = (s: z.ZodInt) => s.min(0).max(MAX_CENTS);
 // Postgres text cannot hold NUL; reject it as a validation error instead of a 500.
@@ -134,7 +135,7 @@ export const quoteInputSchema = createInsertSchema(quotes)
     items: z
       .array(cartItemSchema)
       .min(1)
-      .max(50)
+      .max(MAX_LINES)
       .refine((items) => new Set(items.map((i) => i.menuItemId)).size === items.length, {
         error: 'Each menuItemId may appear once; combine quantities into one line',
       }),

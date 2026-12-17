@@ -139,6 +139,9 @@ export function Assistant() {
                   {t.result.steps.map((s, j) => (
                     <div key={j} className="step">
                       <div><code>{s.tool}</code> <span className={s.ok ? 'ok' : 'bad'}>{s.ok ? 'ok' : 'failed'}</span></div>
+                      <div className="muted">Input</div>
+                      <pre>{JSON.stringify(s.input, null, 2)}</pre>
+                      <div className="muted">Output</div>
                       <pre>{JSON.stringify(s.output, null, 2)}</pre>
                     </div>
                   ))}

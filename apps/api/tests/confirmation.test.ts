@@ -187,6 +187,18 @@ test('order action proposal cancels with proposal id on event', async () => {
   expect(await proposalEvents(orderId, view.id)).toEqual([{ actor: 'operator', proposalId: view.id, toStatus: 'cancelled' }]);
 });
 
+test('confirming a cancel twice returns identical bodies, one event and one version bump', async () => {
+  const orderId = h.orders.pending;
+  const view = await proposeOrderAction(db, ctx, clock.now, { orderId, action: 'cancel' });
+  const first = await confirm(view.id);
+  const second = await confirm(view.id);
+  expect(first.status).toBe(200);
+  expect(second.status).toBe(200);
+  expect(second.body).toEqual(first.body);
+  expect(await proposalEvents(orderId, view.id)).toHaveLength(1);
+  expect((await getOrder(db, ctx, orderId)).version).toBe(2);
+});
+
 test('no-op proposal rejected', async () => {
   await expect(proposeSettingsChange(db, ctx, clock.now, { deliveryMinCents: 1500, timezone: 'europe/amsterdam' })).rejects.toMatchObject({
     code: 'VALIDATION_FAILED',

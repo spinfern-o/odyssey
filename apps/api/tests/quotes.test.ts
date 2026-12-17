@@ -164,3 +164,23 @@ test('duplicate menu items in one cart rejected', async () => {
 test('loadCart with an empty cart returns empty', async () => {
   expect(await loadCart(db, { restaurantId: h.restaurantId }, [])).toEqual([]);
 });
+
+test('below the pickup minimum is 422 with the pickup requirement and nothing persisted', async () => {
+  const res = await call(app, s.token, 'POST', '/quotes', {
+    customerId: s.customers.kenji,
+    mode: 'pickup',
+    items: [{ menuItemId: s.items.gyoza, quantity: 1 }],
+  });
+  await expectIneligible(res, 'BELOW_MINIMUM');
+  expect(errorEnvelopeSchema.parse(res.body).error.details).toMatchObject({ reasons: [{ code: 'BELOW_MINIMUM', requiredCents: 1000, subtotalCents: 650 }] });
+});
+
+test('changing the timezone closes the restaurant at the fixed instant', async () => {
+  const body = { customerId: h.customers.anna, mode: 'pickup', items: [{ menuItemId: h.items.margherita, quantity: 1 }] };
+  expect((await call(app, h.token, 'POST', '/quotes', body)).status).toBe(201);
+  baseQuotes = await quoteCount(); // the open-hours quote above is persisted; only the closed one must add nothing
+  baseLines = await lineCount();
+  const patched = await call(app, h.token, 'PATCH', '/settings', { expectedVersion: 1, patch: { timezone: 'America/New_York' } });
+  expect(patched.status).toBe(200);
+  await expectIneligible(await call(app, h.token, 'POST', '/quotes', body), 'CLOSED_AT_FULFILLMENT');
+});
