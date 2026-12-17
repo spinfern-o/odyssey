@@ -3,7 +3,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { createDb } from '../src/db/client';
 import { testUrl } from './helpers';
 
-// Migrates the test database only; testUrl() refuses any database not ending in _test.
+// Migrates the test database only; testUrl() refuses any database but ody_test.
 export default async function setup(): Promise<void> {
   const { db, close } = createDb(testUrl(), { max: 1 });
   try {

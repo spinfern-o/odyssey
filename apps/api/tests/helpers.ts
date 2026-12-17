@@ -1,5 +1,6 @@
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 import { createDb } from '../src/db/client';
 import type { Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
@@ -8,12 +9,14 @@ import type { Clock } from '../src/domain/clock';
 
 export const OPEN_INSTANT = '2026-03-26T12:00:00Z';
 
-const DEFAULT_TEST_URL = 'postgres://ody:ody@localhost:54329/ody_test';
+// The one disposable database tests may touch; a suffix match could pick another project's _test db.
+export const TEST_DB_NAME = 'ody_test';
+const DEFAULT_TEST_URL = `postgres://ody:ody@localhost:54329/${TEST_DB_NAME}`;
 
 export function assertTestUrl(url: string): string {
   const dbName = new URL(url).pathname.replace(/^\//, '');
-  if (!dbName.endsWith('_test')) {
-    throw new Error(`Refusing to run tests against non-test database "${dbName}"`);
+  if (dbName !== TEST_DB_NAME) {
+    throw new Error(`Refusing to run tests against database "${dbName}"; only ${TEST_DB_NAME} is allowed`);
   }
   return url;
 }
@@ -32,8 +35,15 @@ const ALL_TABLES = Object.values(schema)
   .map((table) => `"${getTableName(table)}"`)
   .join(', ');
 
-export async function resetDb(db: Db): Promise<void> {
-  await db.execute(sql.raw(`TRUNCATE ${ALL_TABLES} RESTART IDENTITY CASCADE`));
+const currentDbRows = z.array(z.object({ name: z.string() })).length(1);
+
+/** Checks the identity of the connected database, on the same connection, before truncating. */
+export async function resetDb(db: Db, expected: string = TEST_DB_NAME): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = currentDbRows.parse(await tx.execute(sql`SELECT current_database() AS name`));
+    if (row?.name !== expected) throw new Error(`Refusing to reset "${row?.name ?? '?'}"; expected ${expected}`);
+    await tx.execute(sql.raw(`TRUNCATE ${ALL_TABLES} RESTART IDENTITY CASCADE`));
+  });
   await seed(db);
 }
 

@@ -23,7 +23,7 @@
 - A foreign ID and an absent ID return the same 404 `NOT_FOUND`.
 - Error envelope: `{ error: { code, message, details? } }`. The status mapping exists only in `apps/api/src/http/errors.ts`.
 - Lock order in any transaction: `restaurant_settings` row → `opening_hours` → `menu_items` (by id) → `orders`. The one exception is `confirmProposal`, which locks its `proposals` row first and then calls a write. No other path locks proposals, so this can't form a cycle.
-- Tests use the database `ody_test` only. The helper refuses any URL whose database name doesn't end in `_test`.
+- Tests use the database `ody_test` only. The helper refuses any URL whose database name isn't exactly `ody_test`, and `resetDb` checks `current_database()` on its connection before truncating.
 - Fixed default test instant: `OPEN_INSTANT = 2026-03-26T12:00:00Z` (Thursday; both seed restaurants are open).
 - Pin exact dependency versions (no `^`).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
