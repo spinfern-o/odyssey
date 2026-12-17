@@ -213,7 +213,7 @@ API keys are not inside the repo.
 - If a model call times out while a tool is still running, that tool may still finish and save one proposal.
 - Google's free tier may use prompts to improve its models, so do not send real customer data through the fallback.
 
-The full list is in the engineering note.
+The engineering note explains the ones that matter most.
 
 ## Repo map in case this helps
 
