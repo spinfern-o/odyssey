@@ -36,6 +36,10 @@ You need **Docker** (Docker Desktop or Colima), **Node 24+** and **pnpm** (`core
 `jq` is only needed for the API examples. These local ports must be free: **54329** (database), **8787** (API) and
 **5173** (panel). Tested on macOS; Windows is untested.
 
+*Why Colima?* Docker only needs to run one PostgreSQL container here. Colima (`brew install colima docker docker-compose`,
+then `colima start`) is a free, lightweight way to do that from the command line, with no Docker Desktop licence or app to
+manage. I used it for every run in this README; Docker Desktop works the same.
+
 1. **Install**
    ```bash
    pnpm install --frozen-lockfile
