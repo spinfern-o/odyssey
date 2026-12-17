@@ -46,16 +46,16 @@ The main session is the **controller**. It writes no product code. Each task goe
 
 | Task | Implementer (`subagent_type`, model) | Reviewers |
 |---|---|---|
-| 1 Workspace, guardrails, runtime | general-purpose, sonnet | Spec reviewer (sonnet) |
-| 2 Schema, seed, tenants | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) |
-| 3 Hours and eligibility (pure) | general-purpose, sonnet | Spec reviewer (sonnet) |
-| 4 Quotes | general-purpose, sonnet | Spec reviewer (sonnet) |
-| 5 Submit exactly once | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) |
-| 6 Versioned writes (advanced challenge) | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) |
-| 7 Proposals and confirmation | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) |
-| 8 Assistant | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) |
-| 9 Web panel | general-purpose, sonnet | Spec reviewer (sonnet) + controller browser smoke |
-| 10 Eval, traces, docs | general-purpose, sonnet | Spec reviewer (sonnet) |
+| 1 Workspace, guardrails, runtime | general-purpose, sonnet | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 2 Schema, seed, tenants | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 3 Hours and eligibility (pure) | general-purpose, sonnet | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 4 Quotes | general-purpose, sonnet | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 5 Submit exactly once | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 6 Versioned writes (advanced challenge) | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 7 Proposals and confirmation | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 8 Assistant | general-purpose, opus | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
+| 9 Web panel | general-purpose, sonnet | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) + controller browser smoke |
+| 10 Eval, traces, docs | general-purpose, sonnet | Spec reviewer (sonnet) + **Security reviewer** (opus) + **SSOT reviewer** (opus) |
 | Final | none | **Whole-branch reviewer** (opus) |
 
 ### Loop for each task
@@ -72,8 +72,9 @@ The main session is the **controller**. It writes no product code. Each task goe
    - Report the changed files, the exact command output for the failing and the passing run, any deviation from the plan, and open questions.
 2. **Controller verifies.** Run the task's verification command and `pnpm -r typecheck && pnpm lint` yourself. Don't accept the report alone.
 3. **Dispatch the spec reviewer** (fresh, read-only plus test commands). Give it the task text, the spec, and `git diff <base>..HEAD`. It checks that every step is done, every named test exists and asserts what the plan says, and nothing extra was built. It also checks the type pipeline: no hand-written API type, no cast, schemas derived from `db/schema.ts`.
-4. **Dispatch the security reviewer** where the roster says so (fresh, read-only plus tests). It gets the same inputs plus the adversarial checklist below. It must try at least one attack per checklist line by writing a throwaway test in `apps/api/tests/_probe/`, then delete it.
-5. **Findings format** (both reviewers): severity (`blocker`/`major`/`minor`), file and symbol, the input that triggers it, the consequence, and an acceptance test that would fail today.
+4. **Dispatch the security reviewer after every task, no exceptions** (every roster row; fresh, read-only plus tests). It gets the same inputs plus the adversarial checklist below. It must try at least one attack per checklist line by writing a throwaway test in `apps/api/tests/_probe/`, then delete it.
+4b. **Dispatch the SSOT reviewer after every task** (`subagent_type: ssot-reviewer`, defined in `.claude/agents/ssot-reviewer.md`). It hunts hardcoding and single-source-of-truth violations across the whole repo, not only the diff. Blocker and major findings go through the same fix round.
+5. **Findings format** (all reviewers): severity (`blocker`/`major`/`minor`), file and symbol, the input that triggers it, the consequence, and an acceptance test that would fail today.
 6. **Fix round.** The controller sends blocker and major findings to the **same** implementer (via SendMessage) with the acceptance tests. The implementer adds each test as a regression case, fixes the code where the problem originates, reruns, and commits. The same reviewer then reviews only the new diff.
 7. **Stop rule.** Stop when no blocker or major finding remains. After two fix rounds, the controller stops and asks the user. Minor findings go to `docs/engineering-note.md` under "Known limitations" unless they cost under 5 minutes to fix.
 8. **Record evidence.** Tick the task's checkboxes. Append one line to `docs/engineering-note.md` under "Agent log": the task, findings by severity, what was fixed, and the commit SHA. Task 10 uses this log for the two required "how I directed and verified coding agents" examples.
@@ -555,14 +556,15 @@ test('racing menu patches: one wins', ...)
 - Consumes: from Task 6: `settingsPatchSchema`, `patchSettings`, `actOnOrder`, `nextStatus`, `allowedActions`. From Task 2: `getSettings`. From Task 5: `getOrder`.
 - Produces:
   - `proposalPayloadSchema` = discriminated union:
-    - `{ kind:'settings_patch', patch: SettingsPatch }`
-    - `{ kind:'order_action', orderId, action }`
+    - `{ kind:'settings_patch', patch: SettingsPatch, before: Partial<SettingsWritable> }`, refined so `before` holds exactly the patched keys
+    - `{ kind:'order_action', orderId, action, fromStatus, toStatus }`, refined so `toStatus === nextStatus(fromStatus, action)`
+  - `decodeStoredProposal(row: { kind; targetOrderId; payload: unknown }): ProposalPayload | null`. The one decoder for stored rows, used by `getProposal` and `confirmProposal`. It returns null unless the payload parses, its kind matches the row kind, and its order id matches `target_order_id` (null for settings).
   - `proposalViewSchema = { id, kind, status, expiresAt, preview }`. `preview` is one of:
-    - `{ kind:'settings_patch', changes: [{ field, before, after, display }] }`, where `display` is a server-rendered string such as `"Delivery fee: €2.50 → €3.50"`;
+    - `{ kind:'settings_patch', changes: [{ field, before, after, display }] }`, where `display` is a server-rendered string such as `"Delivery fee: €2.50 → €3.50"`. For hours it lists only the changed weekdays, Monday first, as `"Opening hours: Fri 17:00–02:00 → 18:00–02:00"`, with `closed` for a missing day, `24:00` for 1440 and `"Opening hours: closed every day"` for an empty week;
     - `{ kind:'order_action', orderId, action, fromStatus, toStatus }`.
   - `proposeSettingsChange(db, ctx, clock, patch: SettingsPatch): Promise<ProposalView>`. It drops fields equal to the current value. If nothing is left it throws `VALIDATION_FAILED` ("no change"). Otherwise it stores `observed_version` = the current settings version.
   - `proposeOrderAction(db, ctx, clock, input: { orderId; action }): Promise<ProposalView>`. It throws `INVALID_TRANSITION` if the action isn't allowed now, and stores the current order version.
-  - `getProposal(db, ctx, id): Promise<ProposalView>`
+  - `getProposal(db, ctx, clock, id): Promise<ProposalView>`. It reports `expired` for a pending row past `expires_at` without writing. A row that `decodeStoredProposal` rejects throws `PROPOSAL_CONFLICT` (GET → 409).
   - `type ConfirmResult = { status:'applied'; receipt: SettingsReceipt | OrderActionReceipt } | { status:'conflicted' } | { status:'expired' }`
   - `confirmProposal(db, ctx, clock, proposalId): Promise<ConfirmResult>`
   - Routes:
@@ -597,6 +599,7 @@ test('invalid transition rejected at propose time', ...) // completed order canc
   - `SELECT … FOR UPDATE` the proposal (scoped), parsing `payload` with `proposalPayloadSchema`.
   - `applied` → return the stored outcome, parsed from `outcome`. `conflicted` or `expired` → return that status.
   - Past `expires_at` → update to `expired` and return.
+  - `decodeStoredProposal` returns null → update to `conflicted` in this transaction and return; the target is not touched.
   - Otherwise run `tx.transaction(inner => patchSettings | actOnOrder(...))`, which is a savepoint.
     - Catch a `DomainError` whose code is `STALE_VERSION` or `INVALID_TRANSITION`: update the proposal to `conflicted` and return `{status:'conflicted'}`. Rethrow anything else.
     - On success, update to `applied` with `outcome` = the receipt and `resolved_at` = clock.
@@ -715,6 +718,8 @@ test('no confirm tool exists', ...)                      // Object.keys(buildToo
     - each proposal's `preview.display` lines with a **Confirm** button that calls `POST /proposals/{id}/confirm` and shows the receipt or the error code.
 
   No `dangerouslySetInnerHTML`. No hand-written API types: import types from `generated`.
+
+  **Visual design:** the implementer invokes the `design-taste-frontend` skill before writing any UI. It is an internal operator tool, so apply the skill's system, spacing and micro-interaction rules to a dense dashboard, not its marketing-page rules. The Confirm button, receipts and error codes must stay prominent and accessible.
 
 - [ ] **Step 2: Verify**
 
