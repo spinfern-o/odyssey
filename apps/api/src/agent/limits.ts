@@ -1,30 +1,44 @@
-// Every bound and fixed reply of the assistant, in one place. Code, schemas and tests import these.
+// Every bound and fixed message of the assistant, in one place. Code, schemas and tests import these.
 
 /** Model calls per turn (AI SDK steps). */
 export const MAX_STEPS = 4;
 /** Tool executions per turn; the next call gets TOOL_LIMIT without running. */
 export const TOOL_BUDGET = 4;
+/** Tool calls recorded per turn, including the truncation marker: the full budget in every step; more is a misbehaving model. */
+export const MAX_RECORDED_STEPS = TOOL_BUDGET * MAX_STEPS;
 export const TURN_TIMEOUT_MS = 20_000;
 export const MAX_MESSAGE_CHARS = 2000;
 export const MAX_MESSAGES = 20;
-/** Used when ODY_MODEL is unset. */
+/** Used when ODY_MODEL is unset or blank. */
 export const DEFAULT_MODEL_ID = 'claude-sonnet-5-5';
+export const resolveModelId = (configured: string | undefined): string => configured?.trim() || DEFAULT_MODEL_ID;
 
-export const STOP_REASONS = ['model', 'step_limit', 'tool_limit', 'timeout', 'error'] as const;
+export const STOP_REASONS = ['model', 'empty', 'step_limit', 'tool_limit', 'timeout', 'error'] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
 /** Failure codes the agent layer adds on top of the domain's error codes. */
-export const AGENT_ERROR_CODES = ['TOOL_LIMIT', 'UNKNOWN_TOOL', 'INVALID_TOOL_INPUT'] as const;
+export const AGENT_ERROR_CODES = ['TOOL_LIMIT', 'UNKNOWN_TOOL', 'INVALID_TOOL_INPUT', 'STEPS_TRUNCATED', 'ABORTED'] as const;
 export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
+
+export const AGENT_ERROR_MESSAGES: Record<AgentErrorCode, string> = {
+  TOOL_LIMIT: 'Tool-call limit for this turn reached; nothing was run',
+  UNKNOWN_TOOL: 'No such tool; nothing was run',
+  INVALID_TOOL_INPUT: 'Tool input did not match the schema; nothing was run',
+  STEPS_TRUNCATED: 'Further tool calls in this turn were not recorded',
+  ABORTED: 'The turn was stopped before this call ran; nothing was run',
+};
 
 /** Generic message for a tool failure that is not a domain error; the cause never reaches the model. */
 export const TOOL_FAILED_MESSAGE = 'Tool failed';
+/** Tool name on the marker step that ends a truncated record. */
+export const TRUNCATED_STEP_TOOL = '(truncated)';
 
-/** Server-written replies for turns that end without model text. Each names what happened. */
-export const REPLIES: Record<Exclude<StopReason, 'model'> | 'empty', string> = {
+/** Server-written replies and notes. Each names what happened. */
+export const REPLIES: Record<Exclude<StopReason, 'model'> | 'proposals_unreadable', string> = {
+  empty: 'The assistant returned no reply. Review the steps above.',
   step_limit: 'Stopped: reached the step limit before finishing. Review the steps above.',
   tool_limit: 'Stopped: reached the tool-call limit before finishing. Review the steps above.',
   timeout: 'Stopped: the assistant timed out. Review the steps above; nothing was applied.',
   error: 'Stopped: the language model call failed. Review the steps above; nothing was applied.',
-  empty: 'The assistant returned no reply. Review the steps above.',
+  proposals_unreadable: 'Note: a proposal from this turn could not be re-read and is not shown. Ask again before confirming anything.',
 };

@@ -14,6 +14,9 @@ import { registerQuotes } from './http/routes/quotes';
 import { registerReady } from './http/routes/ready';
 import { registerWrites } from './http/routes/writes';
 
+/** Request body cap for every route; larger bodies get 413 PAYLOAD_TOO_LARGE. */
+export const MAX_BODY_BYTES = 64 * 1024;
+
 export interface AppDeps {
   db: Db;
   clock: Clock;
@@ -40,7 +43,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
 
   app.use(
     bodyLimit({
-      maxSize: 64 * 1024,
+      maxSize: MAX_BODY_BYTES,
       onError: () => {
         throw new DomainError('PAYLOAD_TOO_LARGE', 'Request body too large');
       },

@@ -1,7 +1,9 @@
 import type { LanguageModel } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 
-type ScriptStep = { toolCalls?: { name: string; input: unknown }[]; text?: string } | 'throw' | 'hang';
+type Reply = { toolCalls?: { name: string; input: unknown }[]; text?: string };
+/** `before` runs when the model is called for this step, before it answers (to change the DB mid-turn). */
+type ScriptStep = ((Reply & { hang?: false }) | { hang: true }) & { before?: () => Promise<void> } | 'throw' | 'hang';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -11,20 +13,21 @@ const usage = {
 /**
  * A deterministic model: each provider call consumes the next script step. `prompts` captures every
  * provider-bound prompt, so tests can assert what would have left the server. Running past the end throws;
- * 'hang' waits for the abort signal.
+ * a hang waits for the abort signal.
  */
 export function scriptedModel(script: ScriptStep[]): { model: LanguageModel; prompts: unknown[] } {
   const prompts: unknown[] = [];
   let call = 0;
   const model = new MockLanguageModelV4({
-    doGenerate: (options) => {
+    doGenerate: async (options) => {
       prompts.push(options.prompt);
       const step = script[call];
       call += 1;
-      if (step === undefined) return Promise.reject(new Error('scripted model: script exhausted'));
-      if (step === 'throw') return Promise.reject(new Error('scripted model: provider failure'));
+      if (step === undefined) throw new Error('scripted model: script exhausted');
+      if (step === 'throw') throw new Error('scripted model: provider failure');
+      if (step !== 'hang') await step.before?.();
       // Never answers; settles only when the caller's abort signal fires, like a stalled provider.
-      if (step === 'hang') {
+      if (step === 'hang' || step.hang === true) {
         return new Promise((_, reject) => {
           options.abortSignal?.addEventListener('abort', () => {
             reject(new Error('scripted model: aborted'));
@@ -38,12 +41,12 @@ export function scriptedModel(script: ScriptStep[]): { model: LanguageModel; pro
         input: JSON.stringify(tc.input),
       }));
       const text = step.text === undefined ? [] : [{ type: 'text' as const, text: step.text }];
-      return Promise.resolve({
+      return {
         content: [...text, ...toolCalls],
         finishReason: { unified: toolCalls.length > 0 ? ('tool-calls' as const) : ('stop' as const), raw: undefined },
         usage,
         warnings: [],
-      });
+      };
     },
   });
   return { model, prompts };

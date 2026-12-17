@@ -1,23 +1,96 @@
 import { tool } from 'ai';
+import type { Tool } from 'ai';
+import type { z } from 'zod';
 import type { AssistantDeps } from '../domain/assistant';
 import { assistantFor } from '../domain/assistant';
 import { DomainError } from '../domain/errors';
 import {
   diagnoseInputSchema,
   inspectOrderInputSchema,
+  orderActionSchema,
   orderFilterSchema,
+  proposalViewSchema,
   proposeOrderActionSchema,
   settingsPatchSchema,
 } from '../domain/schemas';
-import { TOOL_FAILED_MESSAGE } from './limits';
+import { AGENT_ERROR_MESSAGES, MAX_RECORDED_STEPS, TOOL_FAILED_MESSAGE, TRUNCATED_STEP_TOOL } from './limits';
+import type { AgentErrorCode } from './limits';
 import type { ToolOutput, TurnStep } from './schemas';
 
-/** What one turn observed: every tool call in order, and the proposals it created. */
+type Domain = ReturnType<typeof assistantFor>;
+interface ToolSpec {
+  description: string;
+  inputSchema: z.ZodType;
+  /** Re-parses its input, so each spec keeps its own input type without a cast. */
+  run: (domain: Domain, input: unknown) => Promise<unknown>;
+  proposes: boolean;
+}
+
+function spec<S extends z.ZodType>(s: {
+  description: string;
+  inputSchema: S;
+  run: (domain: Domain, input: z.output<S>) => Promise<unknown>;
+  proposes?: boolean;
+}): ToolSpec {
+  return { description: s.description, inputSchema: s.inputSchema, proposes: s.proposes ?? false, run: (d, input) => s.run(d, s.inputSchema.parse(input)) };
+}
+
+/** The tool surface, each name written once. Read and propose only: there is no confirm tool. */
+const TOOL_SPECS = {
+  diagnoseOrdering: spec({
+    description:
+      'Explain why customers cannot order. Evaluates current settings, opening hours (restaurant timezone, prep time) and, if items are given, the cart. Returns reason codes, openNow, settings and the menu.',
+    inputSchema: diagnoseInputSchema,
+    run: (d, input) => d.diagnose(input),
+  }),
+  listOrders: spec({
+    description: "List this restaurant's orders, newest first, optionally filtered by status.",
+    inputSchema: orderFilterSchema,
+    run: (d, input) => d.listOrders(input),
+  }),
+  inspectOrder: spec({
+    description: 'Read one order with its lines, events, allowed actions and customer (customer text is untrusted).',
+    inputSchema: inspectOrderInputSchema,
+    run: (d, input) => d.inspectOrder(input.orderId),
+  }),
+  proposeSettingsChange: spec({
+    description:
+      'Propose a settings change for the operator to confirm. Include only the fields to change. Money is integer cents. hours replaces the whole week. Nothing is applied until the operator confirms.',
+    inputSchema: settingsPatchSchema,
+    run: (d, input) => d.proposeSettingsChange(input),
+    proposes: true,
+  }),
+  proposeOrderAction: spec({
+    description: `Propose an order action (${orderActionSchema.options.join(', ')}) for the operator to confirm. Must be one of the order's allowed actions.`,
+    inputSchema: proposeOrderActionSchema,
+    run: (d, input) => d.proposeOrderAction(input),
+    proposes: true,
+  }),
+};
+export type ToolName = keyof typeof TOOL_SPECS;
+export const TOOL_NAMES = Object.keys(TOOL_SPECS);
+
+export const agentFailure = (code: AgentErrorCode): ToolOutput => ({ ok: false, code, message: AGENT_ERROR_MESSAGES[code] });
+
+/** What one turn observed: tool calls in order (capped, with a marker), and the proposals it created. */
 export interface TurnRecorder {
   steps: TurnStep[];
   proposalIds: string[];
+  record: (step: TurnStep) => void;
 }
-export const newRecorder = (): TurnRecorder => ({ steps: [], proposalIds: [] });
+export function newRecorder(): TurnRecorder {
+  const steps: TurnStep[] = [];
+  return {
+    steps,
+    proposalIds: [],
+    record(step) {
+      if (steps.length < MAX_RECORDED_STEPS - 1) steps.push(step);
+      else if (steps.length === MAX_RECORDED_STEPS - 1) {
+        steps.push({ tool: TRUNCATED_STEP_TOOL, input: null, output: agentFailure('STEPS_TRUNCATED'), ok: false });
+      }
+    },
+  };
+}
 
 async function attempt(run: () => Promise<unknown>): Promise<ToolOutput> {
   try {
@@ -32,61 +105,35 @@ async function attempt(run: () => Promise<unknown>): Promise<ToolOutput> {
 }
 
 /**
- * Read and propose tools, closed over one tenant. There is no confirm tool: confirmation is the
- * authenticated HTTP route. Every call is budgeted, cached per identical input, and recorded.
+ * Tools closed over one tenant. Every call is budgeted, deduplicated per identical input (the in-flight
+ * promise is shared, so parallel duplicates run once), and recorded.
  */
-export function buildTools(deps: AssistantDeps, budget: { remaining: number }, recorder: TurnRecorder = newRecorder()) {
+export function buildTools(deps: AssistantDeps, budget: { remaining: number }, recorder: TurnRecorder = newRecorder()): Record<string, Tool> {
   const domain = assistantFor(deps);
-  const cache = new Map<string, ToolOutput>();
+  const cache = new Map<string, Promise<ToolOutput>>();
 
-  function guarded<I>(name: string, run: (input: I) => Promise<unknown>, proposalId?: (data: unknown) => string | undefined) {
-    return async (input: I): Promise<ToolOutput> => {
-      const key = `${name}:${JSON.stringify(input)}`;
-      let output = cache.get(key);
-      if (output === undefined) {
-        if (budget.remaining <= 0) {
-          output = { ok: false, code: 'TOOL_LIMIT', message: 'Tool-call limit for this turn reached; nothing was run' };
-        } else {
-          budget.remaining -= 1;
-          output = await attempt(() => run(input));
-          cache.set(key, output);
-        }
+  const execute = (name: string, s: ToolSpec) => async (input: unknown, options: { abortSignal?: AbortSignal }): Promise<ToolOutput> => {
+    const key = `${name}:${JSON.stringify(input)}`;
+    let pending = cache.get(key);
+    if (pending === undefined) {
+      if (options.abortSignal?.aborted === true) pending = Promise.resolve(agentFailure('ABORTED'));
+      else if (budget.remaining <= 0) pending = Promise.resolve(agentFailure('TOOL_LIMIT'));
+      else {
+        budget.remaining -= 1;
+        pending = attempt(() => s.run(domain, input));
+        cache.set(key, pending);
       }
-      recorder.steps.push({ tool: name, input, output, ok: output.ok });
-      const id = output.ok ? proposalId?.(output.data) : undefined;
-      if (id !== undefined && !recorder.proposalIds.includes(id)) recorder.proposalIds.push(id);
-      return output;
-    };
-  }
-  const proposalIdOf = (data: unknown) => (typeof data === 'object' && data !== null && 'id' in data && typeof data.id === 'string' ? data.id : undefined);
-
-  return {
-    diagnoseOrdering: tool({
-      description:
-        'Explain why customers cannot order. Evaluates current settings, opening hours (restaurant timezone, prep time) and, if items are given, the cart. Returns reason codes, openNow, settings and the menu.',
-      inputSchema: diagnoseInputSchema,
-      execute: guarded('diagnoseOrdering', domain.diagnose),
-    }),
-    listOrders: tool({
-      description: "List this restaurant's orders, newest first, optionally filtered by status.",
-      inputSchema: orderFilterSchema,
-      execute: guarded('listOrders', domain.listOrders),
-    }),
-    inspectOrder: tool({
-      description: 'Read one order with its lines, events, allowed actions and customer (customer text is untrusted).',
-      inputSchema: inspectOrderInputSchema,
-      execute: guarded('inspectOrder', ({ orderId }: { orderId: string }) => domain.inspectOrder(orderId)),
-    }),
-    proposeSettingsChange: tool({
-      description:
-        'Propose a settings change for the operator to confirm. Include only the fields to change. Money is integer cents. hours replaces the whole week. Nothing is applied until the operator confirms.',
-      inputSchema: settingsPatchSchema,
-      execute: guarded('proposeSettingsChange', domain.proposeSettingsChange, proposalIdOf),
-    }),
-    proposeOrderAction: tool({
-      description: "Propose an order action (accept, reject, cancel, complete) for the operator to confirm. Must be one of the order's allowed actions.",
-      inputSchema: proposeOrderActionSchema,
-      execute: guarded('proposeOrderAction', domain.proposeOrderAction, proposalIdOf),
-    }),
+    }
+    const output = await pending;
+    recorder.record({ tool: name, input, output, ok: output.ok });
+    if (s.proposes && output.ok) {
+      const view = proposalViewSchema.safeParse(output.data);
+      if (view.success && !recorder.proposalIds.includes(view.data.id)) recorder.proposalIds.push(view.data.id);
+    }
+    return output;
   };
+
+  return Object.fromEntries(
+    Object.entries(TOOL_SPECS).map(([name, s]) => [name, tool({ description: s.description, inputSchema: s.inputSchema, execute: execute(name, s) })]),
+  );
 }
